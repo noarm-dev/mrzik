@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09090b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Melodija – glasbeni predvajalnik</title>
+<style>
+:root{--bg:#09090b;--card:#141417;--card2:#1c1c21;--tx:#f5f5f7;--mu:#8e8e99;--ac:#a99bff;--ac2:#a99bff;--r:20px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none;background:var(--bg);color:var(--tx);font-family:"Segoe UI",system-ui,Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg{width:1em;height:1em;fill:currentColor;display:block}
+#app{max-width:760px;height:100%;margin:0 auto;position:relative;display:flex;flex-direction:column}
+header{padding:22px 20px 8px;display:flex;align-items:center;gap:10px}
+header h1{font-size:30px;font-weight:800;letter-spacing:-.5px;flex:1}
+.ib{width:42px;height:42px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:20px}
+.ib:hover{background:var(--card2)}
+.search{margin:4px 20px 8px;background:var(--card);border-radius:14px;padding:11px 16px;border:0;color:var(--tx);font:inherit;width:calc(100% - 40px);outline:none}
+main{flex:1;overflow-y:auto;padding:4px 12px 170px}
+.row{display:flex;align-items:center;gap:14px;padding:8px;border-radius:14px;cursor:pointer}
+.row:hover{background:var(--card)}
+.row.on .t{color:var(--ac)}
+.cv{width:54px;height:54px;border-radius:12px;background-size:cover;background-position:center;flex:none;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff9}
+.row .m{flex:1;min-width:0}
+.t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s{color:var(--mu);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.d{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;padding:8px}
+.alb{cursor:pointer}.alb .cv{width:100%;height:auto;aspect-ratio:1;border-radius:18px;font-size:44px}
+.alb .t{margin-top:8px}
+.empty{text-align:center;color:var(--mu);padding:70px 30px}
+.empty h2{color:var(--tx);font-size:24px;margin-bottom:8px}
+.btn{background:var(--ac);color:#fff;padding:12px 22px;border-radius:999px;font-weight:700;margin-top:18px;display:inline-block}
+.btn.g{background:var(--card2)}
+nav{position:absolute;bottom:0;left:0;right:0;padding-bottom:max(12px,env(safe-area-inset-bottom))!important;background:#0c0c0fee;backdrop-filter:blur(14px);display:flex;padding:8px 6px 12px;border-top:1px solid #ffffff10;z-index:5}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mu);padding:6px}
+nav button svg{font-size:23px}nav button.on{color:var(--tx)}nav button.on svg{color:var(--ac)}
+nav button.wr.on svg,nav button.wr svg{color:#ff6ccf}
+#mini{position:absolute;left:10px;right:10px;bottom:72px;background:var(--card2);border-radius:18px;display:none;align-items:center;gap:12px;padding:8px 10px;z-index:4;cursor:pointer;overflow:hidden;box-shadow:0 8px 30px #0008}
+#mini .cv{width:44px;height:44px;border-radius:10px;font-size:16px}
+#mini .m{flex:1;min-width:0}
+#mini .pb{position:absolute;left:0;bottom:0;height:3px;background:var(--ac);width:0}
+#mini .ib{background:none;width:38px;height:38px}
+/* Now playing */
+#np{position:fixed;inset:0;z-index:20;transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.8,.2,1);overflow:hidden;background:#000}
+#np.open{transform:none}
+#np .bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(70px) saturate(1.5);opacity:.75;transition:background .6s}
+#np .sh{position:absolute;inset:0;background:linear-gradient(#0000 30%,#000b)}
+#np .in{position:relative;max-width:560px;height:100%;margin:0 auto;padding:18px 26px 28px;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center}
+.art{flex:1;min-height:0;display:grid;place-items:center;padding:14px 0}
+.art .cv{width:min(100%,46vh);aspect-ratio:1;height:auto;border-radius:26px;box-shadow:0 24px 70px #0009;font-size:90px;transition:transform .4s}
+.paused .art .cv{transform:scale(.88)}
+.big{font-size:clamp(34px,8.2vw,58px);font-weight:900;line-height:1.02;letter-spacing:-1.5px;text-shadow:0 2px 24px #0006;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.bigs{font-size:clamp(18px,4.2vw,26px);font-weight:600;opacity:.85;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seek{margin-top:20px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:5px;background:linear-gradient(90deg,#fff var(--p,0%),#ffffff33 var(--p,0%));outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff}
+.tm{display:flex;justify-content:space-between;font-size:12px;opacity:.7;margin-top:8px}
+.ctl{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.ctl button{font-size:28px;opacity:.9;padding:8px}
+.ctl .pp{width:74px;height:74px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:34px;opacity:1}
+.ctl .on{color:var(--ac);opacity:1}
+.vol{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:18px;opacity:.8}
+#q{position:absolute;left:0;right:0;bottom:0;top:22%;background:#101014f2;border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s;padding:18px 14px;overflow-y:auto;z-index:2}
+#q.open{transform:none}
+#q h3{padding:6px 10px 10px;font-size:20px}
+/* Wrapped */
+#wr{position:fixed;inset:0;z-index:30;background:#000;display:none}
+#wr.open{display:block}
+.wbox{position:relative;max-width:470px;height:100%;margin:0 auto;overflow:hidden;user-select:none}
+.bars{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:4px;z-index:3}
+.bars i{flex:1;height:3px;background:#ffffff40;border-radius:3px;overflow:hidden}
+.bars i b{display:block;height:100%;width:0;background:#fff}
+.wx{position:absolute;top:26px;right:14px;z-index:4;font-size:26px;width:40px;height:40px;display:grid;place-items:center;background:#0004;border-radius:50%}
+.wp{position:absolute;top:26px;left:14px;z-index:4;font-weight:800;font-size:14px;letter-spacing:1px;padding-top:10px}
+.sl{position:absolute;inset:0;padding:90px 28px 60px;display:flex;flex-direction:column;justify-content:center;color:#fff;animation:fi .5s}
+@keyframes fi{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.sl>*{animation:up .6s both}.sl>*:nth-child(2){animation-delay:.15s}.sl>*:nth-child(3){animation-delay:.3s}.sl>*:nth-child(4){animation-delay:.45s}.sl>*:nth-child(5){animation-delay:.6s}.sl>*:nth-child(6){animation-delay:.75s}
+.sl .k{font-size:19px;font-weight:700;opacity:.85}
+.sl .h{font-size:clamp(46px,15vw,84px);font-weight:900;line-height:.98;letter-spacing:-3px;margin:10px 0;word-break:break-word}
+.sl .h.m{font-size:clamp(36px,11vw,60px);letter-spacing:-2px}
+.sl .p{font-size:18px;font-weight:600;opacity:.9;line-height:1.35}
+.sl .cv{width:min(62vw,250px);height:min(62vw,250px);border-radius:20px;margin:16px 0;box-shadow:0 20px 50px #0007;font-size:70px}
+.rk{display:flex;gap:14px;align-items:center;margin:9px 0;font-size:22px;font-weight:800;letter-spacing:-.5px}
+.rk em{font-style:normal;font-size:30px;width:34px;opacity:.7}
+.rk span{display:block;font-size:14px;font-weight:600;opacity:.75;letter-spacing:0}
+.rk .x{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr{display:flex;align-items:flex-end;gap:3px;height:120px;margin:20px 0}
+.hr i{flex:1;background:#fff;border-radius:4px 4px 0 0;min-height:4px;opacity:.5;transform-origin:bottom;animation:grow .9s both}
+.hr i.pk{opacity:1}
+@keyframes grow{from{transform:scaleY(0)}}
+.sum{background:#0003;border-radius:24px;padding:22px;backdrop-filter:blur(6px)}
+.sum .rk{font-size:17px;margin:6px 0}.sum .rk em{font-size:20px;width:26px}
+.chips{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.chips div{background:#0003;border-radius:14px;padding:10px 14px;font-weight:700;font-size:15px}
+.chips small{display:block;opacity:.7;font-weight:600;font-size:12px}
+.pick{display:flex;gap:8px;padding:8px 20px;overflow-x:auto}
+.pick button{background:var(--card);padding:9px 16px;border-radius:999px;font-weight:600;font-size:14px;white-space:nowrap}
+.pick button.on{background:var(--tx);color:#000}
+.hero{margin:10px 20px;border-radius:26px;padding:26px;background:linear-gradient(135deg,#ff6ccf,#6c8cff 60%,#7cf0c5);color:#fff;cursor:pointer;position:relative;overflow:hidden}
+.hero h2{font-size:40px;font-weight:900;letter-spacing:-1.5px;line-height:1}
+.hero p{margin-top:8px;font-weight:600;opacity:.95}
+.hero .bt{margin-top:16px;background:#000a;display:inline-block;padding:10px 20px;border-radius:999px;font-weight:700}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 10px}
+.stats div{background:var(--card);border-radius:16px;padding:14px}
+.stats b{font-size:26px;display:block;letter-spacing:-1px}.stats small{color:var(--mu)}
+#drop{position:fixed;inset:0;background:#6c8cffcc;z-index:50;display:none;place-items:center;font-size:30px;font-weight:800}
+#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:999px;font-weight:600;z-index:60;opacity:0;transition:.3s;pointer-events:none}
+#toast.show{opacity:1}
+
+/* ===== Tema: enostavna temna ===== */
+header{padding:30px 22px 6px}
+header h1{font-size:42px;font-weight:800;letter-spacing:-2px;line-height:1}
+.ib{background:none;color:var(--mu);width:40px;height:40px}
+.ib:hover{background:#ffffff0d;color:var(--tx)}
+.search{background:none;border-radius:0;border-bottom:1px solid #ffffff14;margin:6px 22px 10px;padding:10px 0;width:calc(100% - 44px)}
+.search:focus{border-color:var(--ac)}
+.search::placeholder{color:#5c5c66}
+main{padding:2px 12px 170px}
+.row{padding:9px 10px}.row:hover{background:#ffffff08}
+.cv{border-radius:8px}
+.row .t{font-size:16px}
+.alb .cv{border-radius:12px}
+.btn{color:#0b0b14}
+nav{background:#09090bf2;border-top:0}
+nav button.on{color:var(--ac)}
+nav button.on svg,nav button.wr svg,nav button.wr.on svg{color:inherit}
+#mini{background:var(--card);border-radius:14px;box-shadow:0 10px 30px #000a;bottom:74px}
+#mini .cv{border-radius:7px}
+#np .bg{opacity:.4;filter:blur(90px) saturate(1.3)}
+#np .sh{background:linear-gradient(#0000 10%,#000d 65%)}
+.art .cv{width:min(80%,40vh);border-radius:14px;box-shadow:0 30px 80px #000b}
+.paused .art .cv{transform:scale(.9)}
+.big{font-size:clamp(42px,12vw,78px);font-weight:800;letter-spacing:-3px;line-height:.95}
+.bigs{font-size:clamp(17px,4.4vw,22px);font-weight:500;opacity:.65;margin-top:10px}
+input[type=range]{height:4px}
+input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
+.ctl .on{color:var(--ac)}
+#q{background:#0d0d10f5}
+#wr{background:#000}
+.sl .k{color:var(--ac);opacity:1;font-weight:600;font-size:17px}
+.sl .h{letter-spacing:-4px}
+.sl .p{opacity:.72;font-weight:500}
+.rk em{opacity:.35}
+.hr i{background:#ffffff;opacity:.22}.hr i.pk{background:var(--ac);opacity:1}
+.sum{background:#ffffff0d;backdrop-filter:none}
+.chips div{background:#ffffff10}
+.wp{color:var(--mu);font-weight:700}
+.pick button{background:var(--card);color:var(--mu)}
+.pick button.on{background:var(--ac);color:#0b0b14}
+.hero{background:linear-gradient(150deg,#2b2260 0%,#14121f 65%);border:1px solid #ffffff12;color:var(--tx)}
+.hero h2{font-size:38px;letter-spacing:-1.8px}
+.hero p{opacity:.7;font-weight:500}
+.hero .bt{background:var(--ac);color:#0b0b14}
+.stats div{background:none;border-top:1px solid #ffffff12;border-radius:0;padding:14px 4px}
+.stats b{font-size:30px;letter-spacing:-1.5px}
+#drop{background:#a99bffd9;color:#0b0b14}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="ttl">Skladbe</h1>
+    <button class="ib" id="shufAll" title="Naključno predvajaj"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 6.2 4.8 4.8 6.2l4.4 4.4zM14.5 4l2.3 2.3L4 19.1l1.4 1.4L18.2 7.7 20.5 10V4zm.3 9.4-1.4 1.4 2.9 2.9L14.5 20H20v-5.5l-2.3 2.3z"/></svg></button>
+    <button class="ib" id="add" title="Dodaj glasbo"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></button>
+  </header>
+  <input class="search" id="sq" placeholder="Išči skladbe, izvajalce, albume…">
+  <main id="main"></main>
+  <div id="mini"><div class="cv" id="mcv"></div><div class="m"><div class="t" id="mt"></div><div class="s" id="ms"></div></div>
+    <button class="ib" id="mpp"></button><button class="ib" id="mnx"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zm10-12v12h2V6z"/></svg></button><div class="pb" id="mpb"></div></div>
+  <nav id="nav">
+    <button data-v="songs" class="on"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>Skladbe</button>
+    <button data-v="albums"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Albumi</button>
+    <button data-v="artists"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3 0-8 1.5-8 4.5V20h16v-1.5c0-3-5-4.5-8-4.5z"/></svg>Izvajalci</button>
+    <button data-v="favs"><svg viewBox="0 0 24 24"><path d="M12 21l-1.5-1.4C5.4 15 2 12 2 8.5A4.5 4.5 0 0 1 6.5 4c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 15.500 4 4.500 4.500 0 0 1 20 8.500c0 3.500-3.400 6.500-8.500 11.100z"/></svg>Priljubljene</button>
+    <button data-v="wrapped" class="wr"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.6L21 11l-6.600 2.400L12 20l-2.400-6.600L3 11l6.600-2.400z"/></svg>Wrapped</button>
+  </nav>
+</div>
+
+<div id="np">
+  <div class="bg" id="nbg"></div><div class="sh"></div>
+  <div class="in" id="nin">
+    <div class="top"><button class="ib" id="ncl" style="background:#fff2"><svg viewBox="0 0 24 24"><path d="M7.400 8.600 12 13.200l4.600-4.600L18 10l-6 6-6-6z"/></svg></button>
+      <div style="font-size:13px;font-weight:700;letter-spacing:1px;opacity:.7" id="nctx">PREDVAJAM</div>
+      <button class="ib" id="nq" style="background:#fff2"><svg viewBox="0 0 24 24"><path d="M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-6v6.500a3 3 0 1 0 2 2.800V13h3v-2z"/></svg></button></div>
+    <div class="art"><div class="cv" id="ncv"></div></div>
+    <div><div class="big" id="nt"></div><div class="bigs" id="na"></div></div>
+    <div class="seek"><input type="range" id="sk" min="0" max="1000" value="0"><div class="tm"><span id="tc">0:00</span><span id="td">0:00</span></div></div>
+    <div class="ctl">
+      <button id="bsh"><svg viewBox="0 0 24 24"><path d="M10.600 9.200 6.200 4.800 4.800 6.200l4.400 4.400zM14.500 4l2.300 2.300L4 19.100l1.400 1.400L18.200 7.700 20.500 10V4zm.3 9.400-1.400 1.400 2.900 2.900L14.500 20H20v-5.500l-2.300 2.300z"/></svg></button>
+      <button id="bpv"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.500 6 8.500 6V6z"/></svg></button>
+      <button class="pp" id="bpp"></button>
+      <button id="bnx"><svg viewBox="0 0 24 24"><path d="M6 18l8.500-6L6 6zm10-12v12h2V6z"/></svg></button>
+      <button id="brp"></button>
+    </div>
+    <div class="vol"><svg viewBox="0 0 24 24" style="width:20px"><path d="M3 9v6h4l5 5V4L7 9z"/></svg><input type="range" id="vl" min="0" max="100" value="80"><button id="bfv" style="font-size:22px"></button></div>
+  </div>
+  <div id="q"><h3>Čakalna vrsta</h3><div id="ql"></div></div>
+</div>
+
+<div id="wr"><div class="wbox" id="wbox"><div class="bars" id="wbars"></div><div class="wp">MELODIJA WRAPPED</div><button class="wx" id="wcl">✕</button><div id="wsl"></div></div></div>
+<div id="drop">Spusti glasbo sem</div><div id="toast"></div>
+<input type="file" id="file" accept="audio/*" multiple hidden>
+
+<script>
+const $=s=>document.querySelector(s);
+const ICO={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
+ rp0:'<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>',
+ rp1:'<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2zm-4-2V9h-1l-2 1v1h1.500v4z"/></svg>',
+ h0:'<svg viewBox="0 0 24 24" style="width:22px"><path d="M16.500 3A5.500 5.500 0 0 0 12 5.100 5.500 5.500 0 0 0 7.500 3 5.500 5.500 0 0 0 2 8.500c0 3.800 3.400 6.900 8.600 11.500L12 21.300l1.400-1.300C18.600 15.400 22 12.300 22 8.500A5.500 5.500 0 0 0 16.500 3zM12.100 18.600l-.1.1-.1-.1C7.100 14.200 4 11.400 4 8.500 4 6.500 5.500 5 7.500 5c1.500 0 3 1 3.600 2.400h1.900C13.500 6 15 5 16.500 5c2 0 3.500 1.500 3.500 3.500 0 2.900-3.100 5.700-7.900 10.100z"/></svg>',
+ h1:'<svg viewBox="0 0 24 24" style="width:22px;color:#ff5c8a"><path d="M12 21.350l-1.450-1.320C5.400 15.360 2 12.280 2 8.500 2 5.420 4.420 3 7.500 3c1.740 0 3.410.81 4.500 2.090C13.090 3.810 14.760 3 16.500 3 19.580 3 22 5.420 22 8.500c0 3.780-3.400 6.860-8.550 11.540z"/></svg>'};
+const fmt=s=>{s=Math.max(0,s|0);return(s/60|0)+':'+String(s%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)};
+
+/* ---------- IndexedDB ---------- */
+let db;const dbp=new Promise(res=>{try{const r=indexedDB.open('melodija',1);r.onupgradeneeded=()=>r.result.createObjectStore('tracks',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+const tx=(m,f)=>!db?Promise.resolve():new Promise((res,rej)=>{const t=db.transaction('tracks',m);const r=f(t.objectStore('tracks'));t.oncomplete=()=>res(r.result);t.onerror=rej});
+
+/* ---------- stanje ---------- */
+let tracks=[],byId={},queue=[],qi=-1,shuffle=false,repeat=0,view='songs',filter=null;
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let favs=new Set(LS.get('favs',[]));
+let stats=LS.get('stats',{daily:{},hourly:{}});
+const saveStats=()=>LS.set('stats',stats);
+const audio=new Audio();audio.volume=.8;
+
+/* ---------- ID3 ---------- */
+function decode(bytes,enc){try{const d=new TextDecoder(enc===1||enc===2?(enc===2?'utf-16be':'utf-16le'):enc===3?'utf-8':'iso-8859-1');return d.decode(bytes).replace(/\0+$/,'').replace(/^﻿/,'')}catch(e){return''}}
+async function readTags(file){
+  const out={};
+  try{
+    const h=new Uint8Array(await file.slice(0,10).arrayBuffer());
+    if(String.fromCharCode(...h.slice(0,3))!=='ID3')return out;
+    const ver=h[3],size=(h[6]<<21)|(h[7]<<14)|(h[8]<<7)|h[9];
+    const buf=new Uint8Array(await file.slice(10,10+Math.min(size,12e6)).arrayBuffer());
+    let p=0;
+    while(p+10<=buf.length){
+      const id=String.fromCharCode(...buf.slice(p,p+4));if(!/^[A-Z0-9]{4}$/.test(id))break;
+      const sz=ver===4?(buf[p+4]<<21)|(buf[p+5]<<14)|(buf[p+6]<<7)|buf[p+7]:((buf[p+4]<<24)|(buf[p+5]<<16)|(buf[p+6]<<8)|buf[p+7])>>>0;
+      const d=buf.slice(p+10,p+10+sz);p+=10+sz;
+      if(id[0]==='T'&&id!=='TXXX'){const t=decode(d.slice(1),d[0]).split('\0')[0];
+        if(id==='TIT2')out.title=t;else if(id==='TPE1')out.artist=t;else if(id==='TALB')out.album=t;else if(id==='TCON')out.genre=t.replace(/[()]/g,'')}
+      else if(id==='APIC'&&!out.cover){
+        let i=1;while(d[i])i++;const mime=decode(d.slice(1,i),0)||'image/jpeg';i+=2; // typ
+        if(d[0]===1||d[0]===2){while(!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(d[i])i++;i++}
+        out.cover=new Blob([d.slice(i)],{type:mime.includes('/')?mime:'image/'+mime});
+      }
+    }
+  }catch(e){}
+  return out;
+}
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
+function prep(t){ // priprava za prikaz
+  if(t.cover&&!t.coverUrl)t.coverUrl=URL.createObjectURL(t.cover);
+  byId[t.id]=t;
+}
+const covStyle=t=>t.coverUrl?`background-image:url("${t.coverUrl}")`:`background:linear-gradient(135deg,hsl(${hue(t.album||t.title)} 60% 45%),hsl(${(hue(t.album||t.title)+50)%360} 60% 28%))`;
+const covTxt=t=>t.coverUrl?'':esc((t.title||'?')[0].toUpperCase());
+
+/* ---------- uvoz ---------- */
+async function importFiles(files){
+  files=[...files].filter(f=>f.type.startsWith('audio')||/\.(mp3|m4a|flac|wav|ogg|opus|aac)$/i.test(f.name));
+  if(!files.length)return toast('Ni zvočnih datotek');
+  let n=0;
+  for(const f of files){
+    const id=f.name+'|'+f.size;if(byId[id])continue;
+    const tg=await readTags(f);
+    let base=f.name.replace(/\.[^.]+$/,''),a='',ti=base;
+    if(base.includes(' - ')){[a,...ti]=base.split(' - ');ti=ti.join(' - ')}
+    const dur=await new Promise(r=>{const u=URL.createObjectURL(f),x=new Audio();x.preload='metadata';x.onloadedmetadata=()=>{r(x.duration);URL.revokeObjectURL(u)};x.onerror=()=>r(0);x.src=u});
+    const t={id,blob:f,title:tg.title||ti.trim(),artist:tg.artist||a.trim()||'Neznan izvajalec',album:tg.album||'Neznan album',genre:tg.genre||'',dur:dur||0,cover:tg.cover||null,added:Date.now()};
+    await tx('readwrite',s=>s.put(t));tracks.push(t);prep(t);n++;
+  }
+  render();toast(n?`Dodanih skladb: ${n}`:'Skladbe že obstajajo');
+}
+$('#add').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{importFiles(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();$('#drop').style.display='grid'});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').style.display='none'});
+addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';importFiles(e.dataTransfer.files)});
+
+/* ---------- seznami ---------- */
+function list(){
+  const q=$('#sq').value.toLowerCase().trim();
+  let l=tracks.slice();
+  if(view==='favs')l=l.filter(t=>favs.has(t.id));
+  if(filter)l=l.filter(t=>filter.k==='album'?t.album===filter.v:t.artist===filter.v);
+  if(q)l=l.filter(t=>(t.title+t.artist+t.album).toLowerCase().includes(q));
+  return l.sort((a,b)=>a.title.localeCompare(b.title));
+}
+const rowH=(t,i)=>`<div class="row ${queue[qi]===t.id?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}</div></div><div class="d">${fmt(t.dur)}</div></div>`;
+let shown=[];
+function render(){
+  const m=$('#main');const titles={songs:'Skladbe',albums:'Albumi',artists:'Izvajalci',favs:'Priljubljene',wrapped:'Wrapped'};
+  $('#ttl').textContent=filter?filter.v:titles[view];
+  $('#sq').style.display=view==='wrapped'?'none':'';
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  if(view==='wrapped')return renderWrappedHome(m);
+  if(!tracks.length){m.innerHTML=`<div class="empty"><h2>Tvoja knjižnica je prazna</h2><p>Dodaj glasbo z računalnika (MP3, M4A, FLAC, WAV…) ali jo povleci v okno. Shranjena bo v brskalniku.</p><span class="btn" id="e1">Dodaj glasbo</span><br><span class="btn g" id="e2">Poglej Wrapped z demo podatki</span></div>`;
+    $('#e1').onclick=()=>$('#file').click();$('#e2').onclick=()=>openWrapped('all',true);return}
+  if((view==='albums'||view==='artists')&&!filter){
+    const k=view==='albums'?'album':'artist',g={};
+    const q=$('#sq').value.toLowerCase().trim();
+    tracks.forEach(t=>{if(!q||(t.title+t.artist+t.album).toLowerCase().includes(q))(g[t[k]]??=[]).push(t)});
+    m.innerHTML='<div class="grid">'+Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,a])=>`<div class="alb" data-v="${esc(n)}"><div class="cv" style="${covStyle(a.find(x=>x.coverUrl)||a[0])}">${a.some(x=>x.coverUrl)?'':esc(n[0])}</div><div class="t">${esc(n)}</div><div class="s">${a.length} skladb${a.length==1?'a':''}${k==='album'?' · '+esc(a[0].artist):''}</div></div>`).join('')+'</div>';
+    m.querySelectorAll('.alb').forEach(e=>e.onclick=()=>{filter={k,v:e.dataset.v};render()});return}
+  shown=list();
+  m.innerHTML=(filter?'<div style="padding:4px 10px"><span class="btn g" id="bk" style="margin:0 0 8px">← Nazaj</span> <span class="btn" id="pa" style="margin:0 0 8px">▶ Predvajaj vse</span></div>':'')+
+    (shown.length?shown.map(rowH).join(''):'<div class="empty">Ni zadetkov.</div>');
+  m.querySelectorAll('.row').forEach(e=>e.onclick=()=>playList(shown.map(t=>t.id),+e.dataset.i));
+  if(filter){$('#bk').onclick=()=>{filter=null;render()};$('#pa').onclick=()=>playList(shown.map(t=>t.id),0)}
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;filter=null;$('#sq').value='';render()});
+$('#sq').oninput=render;
+$('#shufAll').onclick=()=>{if(!tracks.length)return toast('Najprej dodaj glasbo');shuffle=true;const ids=tracks.map(t=>t.id);playList(ids,Math.random()*ids.length|0)};
+
+/* ---------- predvajanje ---------- */
+let curUrl=null,order=[];
+function playList(ids,i){queue=ids.slice();qi=i;if(shuffle)reshuffle(true);load(true)}
+function reshuffle(keepCur){const c=queue[qi];const rest=queue.filter((_,j)=>j!==qi);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}queue=[c,...rest];qi=0}
+function load(play){
+  const t=byId[queue[qi]];if(!t)return;
+  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(t.blob);audio.src=curUrl;
+  if(play)audio.play().catch(()=>{});
+  ui();render();
+}
+const next=()=>{if(!queue.length)return;if(qi<queue.length-1)qi++;else if(repeat===2||true){qi=0;if(repeat===0&&!audio.paused===false){}}load(true)};
+const prev=()=>{if(audio.currentTime>3){audio.currentTime=0;return}qi=qi>0?qi-1:queue.length-1;load(true)};
+audio.onended=()=>{if(repeat===1){audio.currentTime=0;audio.play();return}if(qi>=queue.length-1&&repeat===0){audio.pause();syncPP();return}next()};
+const toggle=()=>{if(!queue.length)return;audio.paused?audio.play():audio.pause()};
+function syncPP(){const p=audio.paused;$('#bpp').innerHTML=p?ICO.play:ICO.pause;$('#mpp').innerHTML=p?ICO.play:ICO.pause;$('#np').classList.toggle('paused',p);
+  if('mediaSession'in navigator)navigator.mediaSession.playbackState=p?'paused':'playing'}
+audio.onplay=audio.onpause=syncPP;
+function ui(){
+  const t=byId[queue[qi]];if(!t)return;
+  $('#mini').style.display='flex';
+  $('#mcv').setAttribute('style',covStyle(t));$('#mcv').textContent=covTxt(t);$('#mt').textContent=t.title;$('#ms').textContent=t.artist;
+  $('#ncv').setAttribute('style',covStyle(t));$('#ncv').textContent=covTxt(t);
+  $('#nt').textContent=t.title;$('#na').textContent=t.artist+(t.album&&t.album!=='Neznan album'?' · '+t.album:'');
+  $('#td').textContent=fmt(t.dur||audio.duration);
+  $('#bfv').innerHTML=favs.has(t.id)?ICO.h1:ICO.h0;
+  $('#bsh').classList.toggle('on',shuffle);$('#brp').innerHTML=repeat===1?ICO.rp1:ICO.rp0;$('#brp').classList.toggle('on',repeat>0);
+  accent(t);syncPP();renderQ();
+  if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.coverUrl?[{src:t.coverUrl}]:[]})}
+}
+function accent(t){
+  const bg=$('#nbg');
+  if(!t.coverUrl){const h=hue(t.album||t.title);bg.style.background=`radial-gradient(circle at 30% 20%,hsl(${h} 70% 50%),hsl(${(h+60)%360} 70% 30%) 60%,#000)`;return}
+  bg.style.background=`url("${t.coverUrl}") center/cover`;
+}
+audio.ontimeupdate=()=>{
+  const d=audio.duration||byId[queue[qi]]?.dur||0,c=audio.currentTime;
+  if(d){const p=c/d*100;$('#sk').value=c/d*1000;$('#sk').style.setProperty('--p',p+'%');$('#mpb').style.width=p+'%'}
+  $('#tc').textContent=fmt(c);if(d)$('#td').textContent=fmt(d);
+};
+$('#sk').oninput=e=>{const d=audio.duration;if(d)audio.currentTime=e.target.value/1000*d};
+$('#vl').oninput=e=>{audio.volume=e.target.value/100};
+$('#bpp').onclick=$('#mpp').onclick=e=>{e.stopPropagation();toggle()};
+$('#bnx').onclick=$('#mnx').onclick=e=>{e.stopPropagation();next()};
+$('#bpv').onclick=prev;
+$('#bsh').onclick=()=>{shuffle=!shuffle;if(shuffle&&queue.length)reshuffle();else if(!shuffle&&queue.length){const c=queue[qi];queue=tracks.map(t=>t.id);qi=queue.indexOf(c)}ui()};
+$('#brp').onclick=()=>{repeat=(repeat+1)%2;ui()};
+$('#bfv').onclick=()=>{const id=queue[qi];favs.has(id)?favs.delete(id):favs.add(id);LS.set('favs',[...favs]);ui()};
+$('#mini').onclick=()=>$('#np').classList.add('open');
+$('#ncl').onclick=()=>{$('#np').classList.remove('open');$('#q').classList.remove('open')};
+$('#nq').onclick=()=>$('#q').classList.toggle('open');
+function renderQ(){
+  $('#ql').innerHTML=queue.map((id,i)=>{const t=byId[id];return `<div class="row ${i===qi?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div></div>`}).join('');
+  $('#ql').querySelectorAll('.row').forEach(e=>e.onclick=()=>{qi=+e.dataset.i;load(true)});
+}
+if('mediaSession'in navigator){const ms=navigator.mediaSession;ms.setActionHandler('play',()=>audio.play());ms.setActionHandler('pause',()=>audio.pause());ms.setActionHandler('nexttrack',next);ms.setActionHandler('previoustrack',prev)}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
+  if(e.code==='Space'){e.preventDefault();toggle()}else if(e.key==='ArrowRight'&&e.ctrlKey)next();else if(e.key==='ArrowLeft'&&e.ctrlKey)prev();else if(e.key==='Escape'){$('#np').classList.remove('open');closeW()}});
+
+/* ---------- beleženje statistike (za Wrapped) ---------- */
+let lastT=0,pending=0,counted=false,lastId=null;
+const dstr=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+audio.addEventListener('loadstart',()=>{lastT=0;pending=0;counted=false});
+audio.addEventListener('timeupdate',()=>{
+  const id=queue[qi];if(!id||audio.paused)return;
+  const c=audio.currentTime,dt=c-lastT;lastT=c;
+  if(dt<=0||dt>2)return; // preskok/seek
+  const now=new Date(),day=dstr(now),h=now.getHours();
+  const dd=(stats.daily[day]??={}),e=(dd[id]??={s:0,p:0});e.s+=dt;
+  const hh=(stats.hourly[day]??=Array(24).fill(0));hh[h]+=dt;
+  pending+=dt;
+  if(!counted){const need=Math.min(30,(audio.duration||60)*.5);if((e._acc=(e._acc||0)+dt)>=need){e.p++;counted=true;delete e._acc}}
+  if(pending>5){pending=0;saveStats()}
+});
+audio.addEventListener('pause',saveStats);addEventListener('beforeunload',saveStats);
+
+/* ---------- Wrapped ---------- */
+const PERIODS=[['year','To leto'],['month','Ta mesec'],['week','Zadnji teden'],['all','Ves čas']];
+function demoData(){
+  const arts=['Luna Vega','Neon Harbor','Kiri Moss','The Paper Tigers','Davo','Mira Solé','Echo Valley'];
+  const names=['Zlata ura','Midnight Drive','Pod zvezdami','Kristalna noč','Rain on Glass','Poletni veter','Afterglow','Daljna obala','Bela pot','Satellite Heart','Odmev','Gold Dust','Tihi val','Ultraviolet','Domov'];
+  const T=names.map((n,i)=>({id:'demo'+i,title:n,artist:arts[i%arts.length],album:'Album '+(i%5+1),genre:['Pop','Indie','Elektronska','Rock'][i%4],dur:180+i*7,demo:true}));
+  const daily={},hourly={};const now=new Date();
+  for(let d=0;d<300;d++){const dt=new Date(now-d*864e5);if(Math.random()<.18)continue;const k=dstr(dt),n=3+Math.random()*10|0;daily[k]={};hourly[k]=Array(24).fill(0);
+    for(let j=0;j<n;j++){const t=T[Math.min(T.length-1,Math.floor(Math.pow(Math.random(),2)*T.length))];const s=120+Math.random()*100,e=(daily[k][t.id]??={s:0,p:0});e.s+=s;e.p++;const h=Math.random()<.6?17+Math.random()*5|0:Math.random()*24|0;hourly[k][h]+=s}}
+  return{T,stats:{daily,hourly}};
+}
+function inPeriod(day,p){const d=new Date(day+'T12:00:00'),n=new Date();
+  if(p==='year')return d.getFullYear()===n.getFullYear();
+  if(p==='month')return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth();
+  if(p==='week')return n-d<7*864e5+864e5;return true}
+function compute(p,demo){
+  let src=stats,map=byId;if(demo){const D=demoData();src=D.stats;map={};D.T.forEach(t=>map[t.id]=t)}
+  const songs={},arts={},albs={},genres={},hours=Array(24).fill(0),days=[];let secs=0,plays=0;
+  for(const day in src.daily){if(!inPeriod(day,p))continue;let ds=0;
+    for(const id in src.daily[day]){const t=map[id];if(!t)continue;const e=src.daily[day][id];ds+=e.s;secs+=e.s;plays+=e.p;
+      const s=(songs[id]??={t,s:0,p:0});s.s+=e.s;s.p+=e.p;
+      const a=(arts[t.artist]??={n:t.artist,s:0,p:0,t});a.s+=e.s;a.p+=e.p;
+      const b=(albs[t.album]??={n:t.album,s:0,t});b.s+=e.s;
+      if(t.genre)genres[t.genre]=(genres[t.genre]||0)+e.s}
+    if(ds>0)days.push(day)}
+  for(const day in src.hourly){if(inPeriod(day,p))src.hourly[day].forEach((v,i)=>hours[i]+=v)}
+  const top=o=>Object.values(o).sort((a,b)=>b.s-a.s);
+  days.sort();let streak=0,best=0,prevD=null;
+  for(const d of days){const x=new Date(d+'T12:00:00');streak=prevD&&Math.round((x-prevD)/864e5)===1?streak+1:1;best=Math.max(best,streak);prevD=x}
+  const topGenre=Object.entries(genres).sort((a,b)=>b[1]-a[1])[0];
+  return{secs,plays,songs:top(songs),arts:top(arts),albs:top(albs),hours,days:days.length,best,genre:topGenre?.[0],demo}
+}
+let curPeriod='year';
+function renderWrappedHome(m){
+  const d=compute(curPeriod,false);
+  m.innerHTML=`<div class="pick">${PERIODS.map(([k,n])=>`<button data-p="${k}" class="${k===curPeriod?'on':''}">${n}</button>`).join('')}</div>
+  <div class="hero" id="hw"><div style="font-weight:800;opacity:.9">✦ TVOJ WRAPPED</div><h2>${curPeriod==='year'?new Date().getFullYear():PERIODS.find(p=>p[0]===curPeriod)[1]} v glasbi</h2><p>${d.secs>0?`${Math.round(d.secs/60)} minut poslušanja · ${d.songs.length} skladb`:'Začni poslušati in tukaj se bo zbrala tvoja zgodba.'}</p><span class="bt">${d.secs>0?'Predvajaj zgodbo':'Poglej demo'}</span></div>
+  <div class="stats"><div><b>${Math.round(d.secs/60)}</b><small>minut poslušanja</small></div><div><b>${d.plays}</b><small>predvajanj</small></div><div><b>${d.days}</b><small>aktivnih dni</small></div><div><b>${d.best}</b><small>najdaljša serija dni</small></div></div>
+  <div style="padding:6px 20px;color:var(--mu);font-size:13px">Wrapped lahko odpreš kadarkoli – ni ti treba čakati do konca leta.</div>
+  <div style="padding:14px 20px 4px;font-weight:800;font-size:20px">Najpogosteje</div>`+
+  (d.songs.slice(0,5).map((x,i)=>`<div class="row" data-id="${x.t.id}"><div class="d" style="width:20px;font-weight:800">${i+1}</div><div class="cv" style="${covStyle(x.t)}">${covTxt(x.t)}</div><div class="m"><div class="t">${esc(x.t.title)}</div><div class="s">${esc(x.t.artist)} · ${x.p}× · ${Math.round(x.s/60)} min</div></div></div>`).join('')||'<div class="s" style="padding:10px 20px">Še ni podatkov za to obdobje.</div>');
+  m.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{curPeriod=b.dataset.p;render()});
+  $('#hw').onclick=()=>openWrapped(curPeriod,d.secs<=0);
+  m.querySelectorAll('.row[data-id]').forEach(e=>e.onclick=()=>playList([e.dataset.id],0));
+}
+let W={i:0,slides:[],timer:null,t0:0,paused:false};
+const GR=[['#2f2570','#09090b'],['#0d4a45','#09090b'],['#5a1d45','#09090b'],['#1c3478','#09090b'],['#6a3314','#09090b'],['#3d2a82','#09090b'],['#6a1f2c','#09090b'],['#14506b','#09090b'],['#2f2570','#09090b']];
+const hourLabel=h=>h<5?'nočna ptica 🌙':h<11?'jutranji tip ☀️':h<17?'popoldanski poslušalec 🌤':h<22?'večerni poslušalec 🌆':'nočni poslušalec 🌃';
+function openWrapped(p,demo){
+  const d=compute(p,demo);
+  if(d.secs<=0&&!demo)return toast('Za to obdobje še ni podatkov');
+  const pn=p==='year'?new Date().getFullYear():PERIODS.find(x=>x[0]===p)[1].toLowerCase();
+  const mins=Math.round(d.secs/60),s1=d.songs[0],a1=d.arts[0],peak=d.hours.indexOf(Math.max(...d.hours));
+  const mx=Math.max(...d.hours,1);
+  const cv=t=>`<div class="cv" style="${covStyle(t)}">${covTxt(t)}</div>`;
+  const rk=(arr,f)=>arr.slice(0,5).map((x,i)=>`<div class="rk"><em>${i+1}</em><div class="x">${f(x)}</div></div>`).join('');
+  const S=[];
+  S.push(`<div class="k">${d.demo?'DEMO · ':''}Tvoj Wrapped</div><div class="h">${pn}</div><div class="p">Poglejmo, kako je zvenel tvoj čas. Tapni za naprej →</div>`);
+  S.push(`<div class="k">Skupaj si poslušal/a</div><div class="h" data-count="${mins}">0</div><div class="p">minut glasbe${mins>=60?` – to je ${(mins/60).toFixed(1).replace('.',',')} ure`:''}${mins>=1440?` oziroma ${(mins/1440).toFixed(1).replace('.',',')} dneva`:''}. Predvajanj: ${d.plays}.</div>`);
+  if(s1)S.push(`<div class="k">Tvoja skladba št. 1</div>${cv(s1.t)}<div class="h m">${esc(s1.t.title)}</div><div class="p">${esc(s1.t.artist)}<br>${s1.p}× predvajana · ${Math.round(s1.s/60)} min</div>`);
+  if(d.songs.length>1)S.push(`<div class="k">Tvojih top 5 skladb</div><div style="height:12px"></div>${rk(d.songs,x=>`${esc(x.t.title)}<span>${esc(x.t.artist)} · ${x.p}×</span>`)}`);
+  if(a1)S.push(`<div class="k">Najpogostejši izvajalec</div><div class="h m">${esc(a1.n)}</div><div class="p">${Math.round(a1.s/60)} minut z ${esc(a1.n)}${d.secs?` – ${Math.round(a1.s/d.secs*100)} % vsega poslušanja.`:''}</div>`);
+  if(d.arts.length>1)S.push(`<div class="k">Tvoji top izvajalci</div><div style="height:12px"></div>${rk(d.arts,x=>`${esc(x.n)}<span>${Math.round(x.s/60)} min</span>`)}`);
+  S.push(`<div class="k">Kdaj poslušaš</div><div class="h m">${hourLabel(peak)}</div><div class="p">Največ glasbe: okoli ${peak}:00.</div><div class="hr">${d.hours.map((v,i)=>`<i class="${i===peak?'pk':''}" style="height:${Math.max(4,v/mx*100)}%;animation-delay:${i*.03}s"></i>`).join('')}</div><div class="p" style="display:flex;justify-content:space-between;opacity:.6;font-size:13px"><span>0h</span><span>12h</span><span>23h</span></div>`);
+  S.push(`<div class="k">Zvestoba</div><div class="h" data-count="${d.days}">0</div><div class="p">dni, ko si poslušal/a glasbo.<br>Najdaljša serija zapored: <b>${d.best}</b> ${d.best==1?'dan':'dni'} 🔥${d.genre?`<br>Top žanr: <b>${esc(d.genre)}</b>`:''}</div>`);
+  S.push(`<div class="k" style="text-align:center">${pn} v glasbi</div><div class="sum" style="margin-top:12px"><div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px">TOP SKLADBE</div>${rk(d.songs,x=>`${esc(x.t.title)}`)}<div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px;margin-top:14px">TOP IZVAJALCI</div>${rk(d.arts.slice(0,3),x=>esc(x.n))}<div class="chips"><div>${mins}<small>minut</small></div><div>${d.days}<small>dni</small></div><div>${d.plays}<small>predvajanj</small></div></div></div>`);
+  W.slides=S;W.i=0;$('#wr').classList.add('open');
+  $('#wbars').innerHTML=S.map(()=>'<i><b></b></i>').join('');
+  showSlide(0);
+}
+const DUR=6000;
+function showSlide(i){
+  if(i<0)i=0;if(i>=W.slides.length)return closeW();
+  W.i=i;const g=GR[i%GR.length];
+  const dark=i===GR.length-1&&false;
+  $('#wsl').innerHTML=`<div class="sl" style="background:linear-gradient(160deg,${g[0]},${g[1]})">${W.slides[i]}</div>`;
+  document.querySelectorAll('#wbars i b').forEach((b,j)=>b.style.width=j<i?'100%':'0');
+  $('#wsl').querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count,t0=performance.now();(function f(n){const k=Math.min(1,(n-t0)/1400);el.textContent=Math.round(to*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})(t0)});
+  W.t0=performance.now();clearInterval(W.timer);
+  W.timer=setInterval(()=>{if(W.paused){W.t0+=50;return}const k=(performance.now()-W.t0)/DUR;const b=document.querySelectorAll('#wbars i b')[W.i];if(b)b.style.width=Math.min(100,k*100)+'%';if(k>=1)showSlide(W.i+1)},50);
+}
+function closeW(){clearInterval(W.timer);$('#wr').classList.remove('open')}
+$('#wcl').onclick=e=>{e.stopPropagation();closeW()};
+$('#wbox').addEventListener('click',e=>{if(e.target.closest('.wx'))return;const r=$('#wbox').getBoundingClientRect();showSlide(W.i+(e.clientX-r.left<r.width*.3?-1:1))});
+$('#wbox').addEventListener('pointerdown',()=>W.paused=true);
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('#wbox').addEventListener(ev,()=>W.paused=false));
+
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+/* ---------- zagon ---------- */
+(async()=>{
+  await dbp;
+  const all=!db?[]:await new Promise(r=>{const q=db.transaction('tracks').objectStore('tracks').getAll();q.onsuccess=()=>r(q.result)});
+  tracks=all;tracks.forEach(prep);render();
+})();
+</script>
+</body>
+</html>
