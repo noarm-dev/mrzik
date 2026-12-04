@@ -161,11 +161,34 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 .stats div{background:none;border-top:1px solid #ffffff12;border-radius:0;padding:14px 4px}
 .stats b{font-size:30px;letter-spacing:-1.5px}
 #drop{background:#a99bffd9;color:#0b0b14}
+
+/* ===== Pretakanje ===== */
+.ib.live{color:var(--ac)}
+#cs{position:fixed;inset:0;z-index:40;background:#000b;display:none;align-items:flex-end;justify-content:center}
+#cs.open{display:flex}
+#cs .sheet{width:100%;max-width:560px;background:#111114;border-radius:26px 26px 0 0;padding:26px 24px max(26px,env(safe-area-inset-bottom));animation:up .3s both}
+#cs h3{font-size:30px;letter-spacing:-1.2px;margin-bottom:6px}
+#cs p{color:var(--mu);line-height:1.45;font-size:15px;margin-bottom:14px}
+#cs .opt{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:16px 18px;margin-top:10px}
+#cs .opt b{display:block;font-size:17px}#cs .opt span{color:var(--mu);font-size:13px}
+#cs .opt:hover{background:var(--card2)}
+#cs .code{font-size:60px;font-weight:800;letter-spacing:6px;margin:6px 0 12px;font-variant-numeric:tabular-nums}
+#cs input.ci{width:100%;font:inherit;font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:var(--card);color:var(--tx);border:1px solid #ffffff18;border-radius:14px;padding:12px;margin:6px 0 4px;outline:none}
+#cs input.ci:focus{border-color:var(--ac)}
+#cs .tg{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:15px}
+#cs .btn{margin-top:10px}
+#rx{position:fixed;inset:0;z-index:45;background:var(--bg);display:none}
+#rx.open{display:block}
+#rx .in{max-width:640px;height:100%;margin:0 auto;padding:30px 28px 32px;display:flex;flex-direction:column}
+#rx .st{color:var(--ac);font-weight:600;font-size:14px}
+#rx .art{flex:1;display:grid;place-items:center;padding:14px 0}
+#rx .art .cv{width:min(72%,36vh);aspect-ratio:1;height:auto;border-radius:14px;box-shadow:0 30px 80px #000b;font-size:80px}
 </style>
 </head>
 <body>
 <div id="app">
   <header><h1 id="ttl">Skladbe</h1>
+    <button class="ib" id="cast" title="Pretakanje na računalnik"><svg viewBox="0 0 24 24"><path d="M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z"/></svg></button>
     <button class="ib" id="shufAll" title="Naključno predvajaj"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 6.2 4.8 4.8 6.2l4.4 4.4zM14.5 4l2.3 2.3L4 19.1l1.4 1.4L18.2 7.7 20.5 10V4zm.3 9.4-1.4 1.4 2.9 2.9L14.5 20H20v-5.5l-2.3 2.3z"/></svg></button>
     <button class="ib" id="add" title="Dodaj glasbo"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></button>
   </header>
@@ -204,9 +227,19 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 </div>
 
 <div id="wr"><div class="wbox" id="wbox"><div class="bars" id="wbars"></div><div class="wp">MELODIJA WRAPPED</div><button class="wx" id="wcl">✕</button><div id="wsl"></div></div></div>
+<div id="cs"><div class="sheet" id="csb"></div></div>
+<div id="rx"><div class="in">
+  <div style="display:flex;justify-content:space-between;align-items:center"><div class="st">Zvočnik · pretakanje s telefona</div><button class="ib" id="rxs" title="Prekini"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button></div>
+  <div class="art"><div class="cv k0" id="rxc"></div></div>
+  <div><div class="big" id="rxt">Čakam na glasbo…</div><div class="bigs" id="rxa2"></div></div>
+  <div class="seek"><input type="range" id="rxk" min="0" max="1000" value="0" disabled><div class="tm"><span id="rxtc">0:00</span><span id="rxtd">0:00</span></div></div>
+  <div class="ctl" style="justify-content:center;gap:26px"><button id="rxp"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button class="pp" id="rxpp"></button><button id="rxn"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zm10-12v12h2V6z"/></svg></button></div>
+</div></div>
+<audio id="rxau" autoplay playsinline></audio>
 <div id="drop">Spusti glasbo sem</div><div id="toast"></div>
 <input type="file" id="file" accept="audio/*" multiple hidden>
 
+<script src="peerjs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const ICO={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
@@ -347,7 +380,7 @@ function ui(){
   $('#td').textContent=fmt(t.dur||audio.duration);
   $('#bfv').innerHTML=favs.has(t.id)?ICO.h1:ICO.h0;
   $('#bsh').classList.toggle('on',shuffle);$('#brp').innerHTML=repeat===1?ICO.rp1:ICO.rp0;$('#brp').classList.toggle('on',repeat>0);
-  accent(t);syncPP();renderQ();
+  accent(t);syncPP();renderQ();castMeta();
   if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.coverUrl?[{src:t.coverUrl}]:[]})}
 }
 function accent(t){
@@ -485,6 +518,114 @@ $('#wbox').addEventListener('pointerdown',()=>W.paused=true);
 
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+/* ---------- Pretakanje (telefon -> računalnik) ---------- */
+const cast={peer:null,mode:null,conn:null,call:null,ctx:null,dest:null,gain:null,mon:false,code:'',on:false};
+const hq=sdp=>sdp.replace(/a=fmtp:111 (.*)/,(m,x)=>'a=fmtp:111 '+x.replace(/;?(stereo|sprop-stereo|maxaveragebitrate)=\d+/g,'')+';stereo=1;sprop-stereo=1;maxaveragebitrate=256000');
+function ensureGraph(){
+  if(cast.ctx)return;
+  cast.ctx=new(window.AudioContext||window.webkitAudioContext)();
+  const src=cast.ctx.createMediaElementSource(audio);
+  cast.dest=cast.ctx.createMediaStreamDestination();cast.gain=cast.ctx.createGain();
+  src.connect(cast.dest);src.connect(cast.gain);cast.gain.connect(cast.ctx.destination);
+}
+const coverCache={};
+function coverData(t){
+  if(!t.coverUrl)return Promise.resolve('');
+  if(coverCache[t.id]!==undefined)return Promise.resolve(coverCache[t.id]);
+  return new Promise(r=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=240;c.getContext('2d').drawImage(i,0,0,240,240);r(coverCache[t.id]=c.toDataURL('image/jpeg',.7))};i.onerror=()=>r('');i.src=t.coverUrl});
+}
+const csend=m=>{try{cast.conn&&cast.conn.open&&cast.conn.send(m)}catch(e){}};
+async function castMeta(){
+  if(cast.mode!=='tx'||!cast.on)return;const t=byId[queue[qi]];if(!t)return;
+  csend({k:'meta',title:t.title,artist:t.artist,album:t.album,cover:await coverData(t),p:audio.paused,t:audio.currentTime,d:audio.duration||t.dur||0});
+}
+let lastSt=0;
+const castState=()=>{if(cast.mode!=='tx'||!cast.on)return;const n=Date.now();if(n-lastSt<900)return;lastSt=n;csend({k:'st',p:audio.paused,t:audio.currentTime,d:audio.duration||0})};
+audio.addEventListener('timeupdate',castState);audio.addEventListener('play',()=>{lastSt=0;castState()});audio.addEventListener('pause',()=>{lastSt=0;castState()});
+function onCmd(m){
+  if(m.c==='toggle')toggle();else if(m.c==='next')next();else if(m.c==='prev')prev();else if(m.c==='seek'&&audio.duration)audio.currentTime=m.t;
+}
+function castSend(code){
+  code=String(code).replace(/\D/g,'');if(code.length!==6)return toast('Vpiši 6-mestno kodo');
+  try{ensureGraph();cast.ctx.resume()}catch(e){return toast('Ta brskalnik ne podpira pretakanja')}
+  castStop(true);cast.mode='tx';cast.status='Povezujem…';renderCast();
+  const peer=new Peer();cast.peer=peer;
+  peer.on('open',()=>{
+    const id='melodija-'+code,conn=peer.connect(id,{reliable:true});cast.conn=conn;
+    conn.on('open',()=>{
+      cast.call=peer.call(id,cast.dest.stream,{sdpTransform:hq});
+      cast.on=true;cast.gain.gain.value=cast.mon?1:0;renderCast();castMeta();toast('Povezano z računalnikom');
+    });
+    conn.on('data',onCmd);conn.on('close',()=>castStop());
+  });
+  peer.on('error',e=>{toast(e.type==='peer-unavailable'?'Napačna koda ali sprejemnik ni odprt':'Napaka povezave: '+e.type);castStop()});
+}
+function castReceive(){
+  castStop(true);cast.mode='rx';cast.status='wait';
+  const open=()=>{
+    cast.code=String(100000+Math.random()*900000|0);
+    const peer=new Peer('melodija-'+cast.code);cast.peer=peer;
+    peer.on('open',()=>renderCast());
+    peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();open()}else{toast('Napaka povezave: '+e.type);castStop()}});
+    peer.on('connection',c=>{cast.conn=c;c.on('data',onRx);c.on('close',()=>castStop())});
+    peer.on('call',call=>{
+      cast.call=call;call.answer(undefined,{sdpTransform:hq});
+      call.on('stream',st=>{const a=$('#rxau');a.srcObject=st;a.play().catch(()=>{});cast.on=true;$('#cs').classList.remove('open');$('#rx').classList.add('open');renderCast()});
+      call.on('close',()=>castStop());
+    });
+  };
+  open();renderCast();
+}
+let rxDur=0,rxCur=0;
+function onRx(m){
+  if(m.k==='meta'){
+    $('#rxt').textContent=m.title;$('#rxa2').textContent=m.artist+(m.album&&m.album!=='Neznan album'?' · '+m.album:'');
+    const c=$('#rxc');if(m.cover){c.style.backgroundImage=`url(${m.cover})`;c.textContent=''}else{c.style.backgroundImage='';c.style.background=`linear-gradient(135deg,hsl(${hue(m.album||m.title)} 60% 45%),hsl(${(hue(m.album||m.title)+50)%360} 60% 28%))`;c.textContent=(m.title[0]||'?').toUpperCase()}
+  }
+  if(m.t!==undefined){rxCur=m.t;rxDur=m.d||rxDur;const p=rxDur?rxCur/rxDur*1000:0;$('#rxk').value=p;$('#rxk').style.setProperty('--p',p/10+'%');$('#rxtc').textContent=fmt(rxCur);$('#rxtd').textContent=fmt(rxDur);$('#rxpp').innerHTML=m.p?ICO.play:ICO.pause}
+}
+const rxc=c=>csend({c});
+$('#rxp').onclick=()=>rxc('prev');$('#rxn').onclick=()=>rxc('next');$('#rxpp').onclick=()=>rxc('toggle');$('#rxs').onclick=()=>castStop();
+$('#rxk').disabled=false;$('#rxk').oninput=e=>csend({c:'seek',t:e.target.value/1000*rxDur});
+function castStop(quiet){
+  try{cast.call&&cast.call.close()}catch(e){}try{cast.conn&&cast.conn.close()}catch(e){}try{cast.peer&&cast.peer.destroy()}catch(e){}
+  const was=cast.mode&&cast.on;
+  cast.peer=cast.conn=cast.call=null;cast.mode=null;cast.on=false;cast.status='';
+  if(cast.gain)cast.gain.gain.value=1;
+  const a=$('#rxau');a.srcObject=null;$('#rx').classList.remove('open');
+  if(!quiet){renderCast();if(was)toast('Pretakanje prekinjeno')}
+}
+function renderCast(){
+  $('#cast').classList.toggle('live',cast.on);
+  const b=$('#csb');
+  if(!cast.mode){
+    b.innerHTML=`<h3>Pretakanje</h3><p>Pošlji glasbo s telefona na računalnik (ali obratno). Zvok teče neposredno med napravama, na istem Wi-Fi-ju ali drugje.</p>
+    <button class="opt" id="o1"><b>Ta naprava je zvočnik</b><span>Na računalniku: prikaže kodo, ki jo vpišeš na telefonu.</span></button>
+    <button class="opt" id="o2"><b>Pošlji glasbo na drugo napravo</b><span>Na telefonu: vpiši kodo, ki jo vidiš na računalniku.</span></button>
+    <button class="btn g" id="oc" style="width:100%">Zapri</button>`;
+    $('#o1').onclick=castReceive;
+    $('#o2').onclick=()=>{cast.mode='ask';renderCast();setTimeout(()=>$('#ci')?.focus(),50)};
+  }else if(cast.mode==='ask'){
+    b.innerHTML=`<h3>Vpiši kodo</h3><p>Na računalniku odpri Melodijo, izberi Pretakanje → Ta naprava je zvočnik in vpiši 6-mestno kodo.</p>
+    <input class="ci" id="ci" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off">
+    <button class="btn" id="go" style="width:100%">Poveži</button><button class="btn g" id="oc" style="width:100%">Prekliči</button>`;
+    $('#go').onclick=()=>castSend($('#ci').value);$('#ci').onkeydown=e=>{if(e.key==='Enter')castSend($('#ci').value)};
+  }else if(cast.mode==='rx'){
+    b.innerHTML=`<h3>Čakam na telefon</h3><p>Na telefonu odpri Melodijo → Pretakanje → Pošlji glasbo na drugo napravo in vpiši kodo:</p>
+    <div class="code">${cast.peer&&cast.peer.open?cast.code.slice(0,3)+' '+cast.code.slice(3):'…'}</div><button class="btn g" id="oc" style="width:100%">Prekliči</button>`;
+  }else if(cast.mode==='tx'){
+    b.innerHTML=cast.on?`<h3>Povezano</h3><p>Glasba s tega telefona se predvaja na računalniku. Predvajanje in preskakovanje lahko upravljaš na obeh napravah.</p>
+    <div class="tg"><span>Predvajaj tudi na tem telefonu</span><input type="checkbox" id="mn" ${cast.mon?'checked':''} style="width:22px;height:22px;accent-color:#a99bff"></div>
+    <button class="btn" id="st" style="width:100%">Prekini pretakanje</button><button class="btn g" id="oc" style="width:100%">Zapri</button>`
+    :`<h3>Povezujem…</h3><p>${esc(cast.status||'')}</p><button class="btn g" id="oc" style="width:100%">Prekliči</button>`;
+    if(cast.on){$('#mn').onchange=e=>{cast.mon=e.target.checked;cast.gain.gain.value=cast.mon?1:0};$('#st').onclick=()=>castStop()}
+  }
+  $('#oc').onclick=()=>{if(cast.mode&&!cast.on)castStop();$('#cs').classList.remove('open')};
+}
+$('#cast').onclick=()=>{renderCast();$('#cs').classList.add('open')};
+$('#cs').onclick=e=>{if(e.target.id==='cs')$('#cs').classList.remove('open')};
+
 /* ---------- zagon ---------- */
 (async()=>{
   await dbp;
