@@ -270,6 +270,7 @@ async function importFiles(files){
   let n=0;
   for(const f of files){
     const id=f.name+'|'+f.size;if(byId[id])continue;
+    toast(`Uvažam ${files.indexOf(f)+1} / ${files.length}…`);
     const tg=await readTags(f);
     let base=f.name.replace(/\.[^.]+$/,''),a='',ti=base;
     if(base.includes(' - ')){[a,...ti]=base.split(' - ');ti=ti.join(' - ')}
