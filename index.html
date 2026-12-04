@@ -287,7 +287,7 @@ async function readTags(file){
       const sz=ver===4?(buf[p+4]<<21)|(buf[p+5]<<14)|(buf[p+6]<<7)|buf[p+7]:((buf[p+4]<<24)|(buf[p+5]<<16)|(buf[p+6]<<8)|buf[p+7])>>>0;
       const d=buf.slice(p+10,p+10+sz);p+=10+sz;
       if(id[0]==='T'&&id!=='TXXX'){const t=decode(d.slice(1),d[0]).split('\0')[0];
-        if(id==='TIT2')out.title=t;else if(id==='TPE1')out.artist=t;else if(id==='TALB')out.album=t;else if(id==='TCON')out.genre=t.replace(/[()]/g,'')}
+        if(id==='TIT2')out.title=t;else if(id==='TPE1')out.artist=t;else if(id==='TALB')out.album=t;else if(id==='TCON')out.genre=normGenre(t)}
       else if(id==='APIC'&&!out.cover){
         let i=1;while(d[i])i++;const mime=decode(d.slice(1,i),0)||'image/jpeg';i+=2; // typ
         if(d[0]===1||d[0]===2){while(!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(d[i])i++;i++}
@@ -296,6 +296,13 @@ async function readTags(file){
     }
   }catch(e){}
   return out;
+}
+const G1=['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','Alt. Rock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychedelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+function normGenre(g){
+  g=String(g||'').split(/[;\0]/)[0].trim();if(!g)return'';
+  let m=g.match(/^\((\d+)\)\s*(.*)$/);if(m)return m[2].trim()||G1[+m[1]]||'';
+  if(/^\d+$/.test(g))return G1[+g]||'';
+  return g;
 }
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 function prep(t){ // priprava za prikaz
@@ -468,14 +475,15 @@ function compute(p,demo){
       const s=(songs[id]??={t,s:0,p:0});s.s+=e.s;s.p+=e.p;
       const a=(arts[t.artist]??={n:t.artist,s:0,p:0,t});a.s+=e.s;a.p+=e.p;
       const b=(albs[t.album]??={n:t.album,s:0,t});b.s+=e.s;
-      if(t.genre)genres[t.genre]=(genres[t.genre]||0)+e.s}
+      const gn=normGenre(t.genre);if(gn)genres[gn]=(genres[gn]||0)+e.s}
     if(ds>0)days.push(day)}
   for(const day in src.hourly){if(inPeriod(day,p))src.hourly[day].forEach((v,i)=>hours[i]+=v)}
   const top=o=>Object.values(o).sort((a,b)=>b.s-a.s);
   days.sort();let streak=0,best=0,prevD=null;
   for(const d of days){const x=new Date(d+'T12:00:00');streak=prevD&&Math.round((x-prevD)/864e5)===1?streak+1:1;best=Math.max(best,streak);prevD=x}
-  const topGenre=Object.entries(genres).sort((a,b)=>b[1]-a[1])[0];
-  return{secs,plays,songs:top(songs),arts:top(arts),albs:top(albs),hours,days:days.length,best,genre:topGenre?.[0],demo}
+  const gTot=Object.values(genres).reduce((a,b)=>a+b,0);
+  const gens=Object.entries(genres).sort((a,b)=>b[1]-a[1]).map(([n,v])=>({n,s:v,pc:gTot?Math.round(v/gTot*100):0}));
+  return{secs,plays,songs:top(songs),arts:top(arts),albs:top(albs),hours,days:days.length,best,gens,demo}
 }
 let curPeriod='year';
 function renderWrappedHome(m){
@@ -483,7 +491,7 @@ function renderWrappedHome(m){
   m.innerHTML=`<div class="pick">${PERIODS.map(([k,n])=>`<button data-p="${k}" class="${k===curPeriod?'on':''}">${n}</button>`).join('')}</div>
   <div class="hero" id="hw"><div style="font-weight:800;opacity:.9">✦ TVOJ WRAPPED</div><h2>${curPeriod==='year'?new Date().getFullYear():PERIODS.find(p=>p[0]===curPeriod)[1]} v glasbi</h2><p>${d.secs>0?`${Math.round(d.secs/60)} minut poslušanja · ${d.songs.length} skladb`:'Začni poslušati in tukaj se bo zbrala tvoja zgodba.'}</p><span class="bt">${d.secs>0?'Predvajaj zgodbo':'Poglej demo'}</span></div>
   <div class="stats"><div><b>${Math.round(d.secs/60)}</b><small>minut poslušanja</small></div><div><b>${d.plays}</b><small>predvajanj</small></div><div><b>${d.days}</b><small>aktivnih dni</small></div><div><b>${d.best}</b><small>najdaljša serija dni</small></div></div>
-  <div style="padding:6px 20px;color:var(--mu);font-size:13px">Wrapped lahko odpreš kadarkoli – ni ti treba čakati do konca leta.</div>
+  ${d.gens.length?`<div style="padding:4px 20px 8px;font-size:15px"><span style="color:var(--mu)">Top žanr:</span> <b>${esc(d.gens[0].n)}</b>${d.gens[1]?` <span style="color:var(--mu)">· ${d.gens.slice(1,3).map(x=>esc(x.n)).join(', ')}</span>`:''}</div>`:''}<div style="padding:6px 20px;color:var(--mu);font-size:13px">Wrapped lahko odpreš kadarkoli – ni ti treba čakati do konca leta.</div>
   <div style="padding:14px 20px 4px;font-weight:800;font-size:20px">Najpogosteje</div>`+
   (d.songs.slice(0,5).map((x,i)=>`<div class="row" data-id="${x.t.id}"><div class="d" style="width:20px;font-weight:800">${i+1}</div><div class="cv" style="${covStyle(x.t)}">${covTxt(x.t)}</div><div class="m"><div class="t">${esc(x.t.title)}</div><div class="s">${esc(x.t.artist)} · ${x.p}× · ${Math.round(x.s/60)} min</div></div></div>`).join('')||'<div class="s" style="padding:10px 20px">Še ni podatkov za to obdobje.</div>');
   m.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{curPeriod=b.dataset.p;render()});
@@ -508,9 +516,12 @@ function openWrapped(p,demo){
   if(d.songs.length>1)S.push(`<div class="k">Tvojih top 5 skladb</div><div style="height:12px"></div>${rk(d.songs,x=>`${esc(x.t.title)}<span>${esc(x.t.artist)} · ${x.p}×</span>`)}`);
   if(a1)S.push(`<div class="k">Najpogostejši izvajalec</div><div class="h m">${esc(a1.n)}</div><div class="p">${Math.round(a1.s/60)} minut z ${esc(a1.n)}${d.secs?` – ${Math.round(a1.s/d.secs*100)} % vsega poslušanja.`:''}</div>`);
   if(d.arts.length>1)S.push(`<div class="k">Tvoji top izvajalci</div><div style="height:12px"></div>${rk(d.arts,x=>`${esc(x.n)}<span>${Math.round(x.s/60)} min</span>`)}`);
+  if(d.gens.length){const g1=d.gens[0];
+    S.push(`<div class="k">Tvoj najpogostejši žanr</div><div class="h m">${esc(g1.n)}</div><div class="p">${g1.pc} % tvojega poslušanja · ${Math.round(g1.s/60)} minut${d.gens.length>1?`.<br>Sledijo: ${d.gens.slice(1,3).map(x=>esc(x.n)).join(', ')}`:''}</div>`);
+    if(d.gens.length>1){const mxg=d.gens[0].s;S.push(`<div class="k">Tvoji top žanri</div><div style="height:12px"></div>${d.gens.slice(0,5).map((x,i)=>`<div class="rk"><em>${i+1}</em><div class="x" style="flex:1">${esc(x.n)}<span>${Math.round(x.s/60)} min · ${x.pc} %</span><div style="height:6px;border-radius:3px;background:#ffffff22;margin-top:7px"><i style="display:block;height:100%;width:${Math.max(4,x.s/mxg*100)}%;background:var(--ac);border-radius:3px"></i></div></div></div>`).join('')}`)}}
   S.push(`<div class="k">Kdaj poslušaš</div><div class="h m">${hourLabel(peak)}</div><div class="p">Največ glasbe: okoli ${peak}:00.</div><div class="hr">${d.hours.map((v,i)=>`<i class="${i===peak?'pk':''}" style="height:${Math.max(4,v/mx*100)}%;animation-delay:${i*.03}s"></i>`).join('')}</div><div class="p" style="display:flex;justify-content:space-between;opacity:.6;font-size:13px"><span>0h</span><span>12h</span><span>23h</span></div>`);
-  S.push(`<div class="k">Zvestoba</div><div class="h" data-count="${d.days}">0</div><div class="p">dni, ko si poslušal/a glasbo.<br>Najdaljša serija zapored: <b>${d.best}</b> ${d.best==1?'dan':'dni'} 🔥${d.genre?`<br>Top žanr: <b>${esc(d.genre)}</b>`:''}</div>`);
-  S.push(`<div class="k" style="text-align:center">${pn} v glasbi</div><div class="sum" style="margin-top:12px"><div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px">TOP SKLADBE</div>${rk(d.songs,x=>`${esc(x.t.title)}`)}<div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px;margin-top:14px">TOP IZVAJALCI</div>${rk(d.arts.slice(0,3),x=>esc(x.n))}<div class="chips"><div>${mins}<small>minut</small></div><div>${d.days}<small>dni</small></div><div>${d.plays}<small>predvajanj</small></div></div></div>`);
+  S.push(`<div class="k">Zvestoba</div><div class="h" data-count="${d.days}">0</div><div class="p">dni, ko si poslušal/a glasbo.<br>Najdaljša serija zapored: <b>${d.best}</b> ${d.best==1?'dan':'dni'} 🔥</div>`);
+  S.push(`<div class="k" style="text-align:center">${pn} v glasbi</div><div class="sum" style="margin-top:12px"><div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px">TOP SKLADBE</div>${rk(d.songs,x=>`${esc(x.t.title)}`)}<div style="font-weight:800;opacity:.8;font-size:13px;letter-spacing:1px;margin-top:14px">TOP IZVAJALCI</div>${rk(d.arts.slice(0,3),x=>esc(x.n))}<div class="chips">${d.gens.length?`<div>${esc(d.gens[0].n)}<small>top žanr</small></div>`:''}<div>${mins}<small>minut</small></div><div>${d.days}<small>dni</small></div><div>${d.plays}<small>predvajanj</small></div></div></div>`);
   W.slides=S;W.i=0;$('#wr').classList.add('open');
   $('#wbars').innerHTML=S.map(()=>'<i><b></b></i>').join('');
   showSlide(0);
