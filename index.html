@@ -183,6 +183,12 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 #rx .st{color:var(--ac);font-weight:600;font-size:14px}
 #rx .art{flex:1;display:grid;place-items:center;padding:14px 0}
 #rx .art .cv{width:min(72%,36vh);aspect-ratio:1;height:auto;border-radius:14px;box-shadow:0 30px 80px #000b;font-size:80px}
+
+#am{position:fixed;z-index:35;display:none;min-width:260px;background:#17171b;border:1px solid #ffffff14;border-radius:16px;padding:6px;box-shadow:0 18px 50px #000c}
+#am.open{display:block;animation:up .18s both}
+#am button{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:11px}
+#am button:hover{background:#ffffff0d}
+#am b{display:block;font-size:15px;font-weight:600}#am span{display:block;color:var(--mu);font-size:12px;margin-top:2px}
 </style>
 </head>
 <body>
@@ -237,7 +243,10 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 </div></div>
 <audio id="rxau" autoplay playsinline></audio>
 <div id="drop">Spusti glasbo sem</div><div id="toast"></div>
+<div id="am"><button id="am1"><b>Datoteke</b><span>Izberi skladbe v upravitelju datotek</span></button><button id="am2"><b>Zvok v napravi</b><span>Vsa glasba v telefonu (tudi iz Samsung Music)</span></button><button id="am3"><b>Cela mapa</b><span>Dodaj vse skladbe iz mape</span></button></div>
 <input type="file" id="file" accept="audio/*" multiple hidden>
+<input type="file" id="file2" accept=".mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma" multiple hidden>
+<input type="file" id="dir" webkitdirectory multiple hidden>
 
 <script src="peerjs.min.js"></script>
 <script>
@@ -313,8 +322,15 @@ async function importFiles(files){
   }
   render();toast(n?`Dodanih skladb: ${n}`:'Skladbe že obstajajo');
 }
-$('#add').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{importFiles(e.target.files);e.target.value=''};
+$('#add').onclick=e=>{e.stopPropagation();const m=$('#am'),r=$('#add').getBoundingClientRect();m.style.top=r.bottom+6+'px';m.style.right=Math.max(12,innerWidth-r.right)+'px';m.classList.toggle('open')};
+document.addEventListener('click',()=>$('#am').classList.remove('open'));
+$('#am1').onclick=()=>$('#file2').click();
+$('#am2').onclick=()=>$('#file').click();
+$('#am3').onclick=async()=>{
+  if(window.showDirectoryPicker){try{const d=await showDirectoryPicker(),fs=[];(async function walk(h){for await(const [n,x] of h.entries()){if(x.kind==='file'){if(/\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$/i.test(n))fs.push(await x.getFile())}else await walk(x)}})(d).then(()=>importFiles(fs));return}catch(e){if(e.name==='AbortError')return}}
+  $('#dir').click();
+};
+for(const id of['#file','#file2','#dir'])$(id).onchange=e=>{importFiles(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();$('#drop').style.display='grid'});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').style.display='none'});
 addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';importFiles(e.dataTransfer.files)});
