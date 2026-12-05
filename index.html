@@ -189,6 +189,23 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 #am button{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:11px}
 #am button:hover{background:#ffffff0d}
 #am b{display:block;font-size:15px;font-weight:600}#am span{display:block;color:var(--mu);font-size:12px;margin-top:2px}
+
+.mo{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--mu);font-size:20px;flex:none}
+.mo:hover{background:#ffffff12;color:var(--tx)}
+#qm{position:fixed;z-index:36;display:none;min-width:230px;background:#17171b;border:1px solid #ffffff14;border-radius:16px;padding:6px;box-shadow:0 18px 50px #000c}
+#qm.open{display:block;animation:up .18s both}
+#qm button{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:11px;font-size:15px;font-weight:600}
+#qm button:hover{background:#ffffff0d}
+#q .qh{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 10px}
+#q .qh h3{padding:0}
+#q .qh button{color:var(--ac);font-weight:600;font-size:14px;padding:6px 10px}
+#q .row{user-select:none}
+#q .row.past{opacity:.45}
+#q .hd{width:34px;height:40px;display:grid;place-items:center;color:var(--mu);font-size:22px;touch-action:none;cursor:grab;flex:none;margin-left:-4px}
+#q .row.drag{background:#2a2a32;box-shadow:0 8px 24px #000a;position:relative;z-index:2}
+#q .rm{width:34px;height:34px;display:grid;place-items:center;color:var(--mu);font-size:20px;border-radius:50%;flex:none}
+#q .rm:hover{background:#ffffff12;color:var(--tx)}
+#q .lb{padding:10px 10px 4px;color:var(--mu);font-size:13px;font-weight:600}
 </style>
 </head>
 <body>
@@ -229,7 +246,7 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
     </div>
     <div class="vol"><svg viewBox="0 0 24 24" style="width:20px"><path d="M3 9v6h4l5 5V4L7 9z"/></svg><input type="range" id="vl" min="0" max="100" value="80"><button id="bfv" style="font-size:22px"></button></div>
   </div>
-  <div id="q"><h3>Čakalna vrsta</h3><div id="ql"></div></div>
+  <div id="q"><div class="qh"><h3 id="qh3">Čakalna vrsta</h3><button id="qclr">Počisti naslednje</button></div><div id="ql"></div></div>
 </div>
 
 <div id="wr"><div class="wbox" id="wbox"><div class="bars" id="wbars"></div><div class="wp">MELODIJA WRAPPED</div><button class="wx" id="wcl">✕</button><div id="wsl"></div></div></div>
@@ -242,6 +259,7 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
   <div class="ctl" style="justify-content:center;gap:26px"><button id="rxp"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button class="pp" id="rxpp"></button><button id="rxn"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zm10-12v12h2V6z"/></svg></button></div>
 </div></div>
 <audio id="rxau" autoplay playsinline></audio>
+<div id="qm"><button id="qm1">Predvajaj naslednje</button><button id="qm2">Dodaj na konec čakalne vrste</button></div>
 <div id="drop">Spusti glasbo sem</div><div id="toast"></div>
 <div id="am"><button id="am1"><b>Datoteke</b><span>Izberi skladbe v upravitelju datotek</span></button><button id="am2"><b>Zvok v napravi</b><span>Vsa glasba v telefonu (tudi iz Samsung Music)</span></button><button id="am3"><b>Cela mapa</b><span>Dodaj vse skladbe iz mape</span></button></div>
 <input type="file" id="file" accept="audio/*" multiple hidden>
@@ -423,7 +441,7 @@ function list(){
   if(q)l=l.filter(t=>(t.title+t.artist+t.album).toLowerCase().includes(q));
   return l.sort((a,b)=>a.title.localeCompare(b.title));
 }
-const rowH=(t,i)=>`<div class="row ${queue[qi]===t.id?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}</div></div><div class="d">${fmt(t.dur)}</div></div>`;
+const rowH=(t,i)=>`<div class="row ${queue[qi]===t.id?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}</div></div><div class="d">${fmt(t.dur)}</div><button class="mo" data-id="${esc(t.id)}" aria-label="Več možnosti"><svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>`;
 let shown=[];
 function render(){
   const m=$('#main');const titles={songs:'Skladbe',albums:'Albumi',artists:'Izvajalci',favs:'Priljubljene',wrapped:'Wrapped'};
@@ -442,7 +460,8 @@ function render(){
   shown=list();
   m.innerHTML=(filter?'<div style="padding:4px 10px"><span class="btn g" id="bk" style="margin:0 0 8px">← Nazaj</span> <span class="btn" id="pa" style="margin:0 0 8px">▶ Predvajaj vse</span></div>':'')+
     (shown.length?shown.map(rowH).join(''):'<div class="empty">Ni zadetkov.</div>');
-  m.querySelectorAll('.row').forEach(e=>e.onclick=()=>playList(shown.map(t=>t.id),+e.dataset.i));
+  m.querySelectorAll('.row').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.mo'))return;playList(shown.map(t=>t.id),+e.dataset.i)});
+  m.querySelectorAll('.mo').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openQm(b)});
   if(filter){$('#bk').onclick=()=>{filter=null;render()};$('#pa').onclick=()=>playList(shown.map(t=>t.id),0)}
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;filter=null;$('#sq').value='';render()});
@@ -500,9 +519,60 @@ $('#mini').onclick=()=>$('#np').classList.add('open');
 $('#ncl').onclick=()=>{$('#np').classList.remove('open');$('#q').classList.remove('open')};
 $('#nq').onclick=()=>$('#q').classList.toggle('open');
 function renderQ(){
-  $('#ql').innerHTML=queue.map((id,i)=>{const t=byId[id];return `<div class="row ${i===qi?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div></div>`}).join('');
-  $('#ql').querySelectorAll('.row').forEach(e=>e.onclick=()=>{qi=+e.dataset.i;load(true)});
+  const ql=$('#ql');if(!ql)return;
+  $('#qh3').textContent=queue.length?`Čakalna vrsta · ${queue.length}`:'Čakalna vrsta';
+  $('#qclr').style.display=queue.length>qi+1&&qi>=0?'':'none';
+  if(!queue.length){ql.innerHTML='<div class="empty" style="padding:40px 10px">Vrsta je prazna.<br>Pri skladbi tapni ⋮ in izberi »Predvajaj naslednje«.</div>';return}
+  ql.innerHTML=queue.map((id,i)=>{const t=byId[id];if(!t)return'';return `<div class="row ${i===qi?'on':''} ${i<qi?'past':''}" data-i="${i}"><div class="hd" title="Povleci za premik"><svg viewBox="0 0 24 24"><path d="M3 15h18v-2H3zm0 4h18v-2H3zm0-8h18V9H3zm0-6v2h18V5z"/></svg></div><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div><button class="rm" aria-label="Odstrani"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button></div>`}).join('');
+  ql.querySelectorAll('.row').forEach(e=>{
+    e.onclick=ev=>{if(ev.target.closest('.hd,.rm'))return;qi=+e.dataset.i;load(true)};
+    e.querySelector('.rm').onclick=ev=>{ev.stopPropagation();qRemove(+e.dataset.i)};
+    const h=e.querySelector('.hd');
+    h.onpointerdown=ev=>{
+      ev.preventDefault();h.setPointerCapture(ev.pointerId);const from=+e.dataset.i;e.classList.add('drag');
+      const sc=$('#q');
+      h.onpointermove=mv=>{
+        const y=mv.clientY,sr=sc.getBoundingClientRect();
+        if(y<sr.top+70)sc.scrollTop-=10;else if(y>sr.bottom-70)sc.scrollTop+=10;
+        for(const sib of [...ql.children]){
+          if(sib===e)continue;const r=sib.getBoundingClientRect(),mid=r.top+r.height/2;
+          const after=e.compareDocumentPosition(sib)&Node.DOCUMENT_POSITION_FOLLOWING;
+          if(after&&y>mid)ql.insertBefore(e,sib.nextSibling);else if(!after&&y<mid)ql.insertBefore(e,sib);
+        }
+      };
+      const end=()=>{h.onpointermove=h.onpointerup=h.onpointercancel=null;const to=[...ql.children].indexOf(e);e.classList.remove('drag');if(to!==from)qMove(from,to);else renderQ()};
+      h.onpointerup=h.onpointercancel=end;
+    };
+  });
 }
+function qMove(from,to){
+  if(from===to||to<0||to>=queue.length)return;
+  const [x]=queue.splice(from,1);queue.splice(to,0,x);
+  if(qi===from)qi=to;else if(from<qi&&to>=qi)qi--;else if(from>qi&&to<=qi)qi++;
+  renderQ();
+}
+function qRemove(i){
+  const was=!audio.paused;
+  if(i===qi){
+    queue.splice(i,1);
+    if(!queue.length){audio.pause();audio.removeAttribute('src');qi=-1;$('#mini').style.display='none';$('#np').classList.remove('open');renderQ();render();return}
+    if(qi>=queue.length)qi=0;load(was);
+  }else{queue.splice(i,1);if(i<qi)qi--;renderQ()}
+}
+function enqueue(id,next){
+  if(!queue.length||qi<0){queue=[id];qi=0;load(false);toast('Dodano v čakalno vrsto');return}
+  if(next)queue.splice(qi+1,0,id);else queue.push(id);
+  renderQ();toast(next?'Predvajaj naslednje':'Dodano na konec vrste');
+}
+let qmId=null;
+function openQm(btn){
+  qmId=btn.dataset.id;const m=$('#qm'),r=btn.getBoundingClientRect();
+  m.classList.add('open');const h=m.offsetHeight;
+  m.style.right=Math.max(12,innerWidth-r.right)+'px';m.style.top=(r.bottom+h+12>innerHeight?Math.max(12,r.top-h-6):r.bottom+6)+'px';
+}
+$('#qm1').onclick=()=>enqueue(qmId,true);$('#qm2').onclick=()=>enqueue(qmId,false);
+document.addEventListener('click',()=>$('#qm').classList.remove('open'));
+$('#qclr').onclick=()=>{queue.length=qi+1;renderQ();toast('Vrsta počiščena')};
 if('mediaSession'in navigator){const ms=navigator.mediaSession;ms.setActionHandler('play',()=>audio.play());ms.setActionHandler('pause',()=>audio.pause());ms.setActionHandler('nexttrack',next);ms.setActionHandler('previoustrack',prev)}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
   if(e.code==='Space'){e.preventDefault();toggle()}else if(e.key==='ArrowRight'&&e.ctrlKey)next();else if(e.key==='ArrowLeft'&&e.ctrlKey)prev();else if(e.key==='Escape'){$('#np').classList.remove('open');closeW()}});
