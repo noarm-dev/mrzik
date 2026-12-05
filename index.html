@@ -219,6 +219,13 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 .chips2{display:flex;gap:8px;padding:2px 10px 10px}
 .chips2 button{background:var(--card);color:var(--mu);padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px}
 .chips2 button.on{background:var(--tx);color:#000}
+
+@media (max-height:520px) and (orientation:landscape){
+  #np .in{overflow-y:auto}
+  #np .art{flex:none;min-height:60vh}
+  #np .art .cv{width:min(40vw,50vh)}
+  #vid{max-height:70vh}
+}
 </style>
 </head>
 <body>
@@ -296,13 +303,15 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 
 /* ---------- IndexedDB ---------- */
 let db;const dbp=new Promise(res=>{try{const r=indexedDB.open('melodija',1);r.onupgradeneeded=()=>r.result.createObjectStore('tracks',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
-const tx=(m,f)=>!db?Promise.resolve():new Promise((res,rej)=>{const t=db.transaction('tracks',m);const r=f(t.objectStore('tracks'));t.oncomplete=()=>res(r.result);t.onerror=rej});
+const tx=(m,f)=>!db?Promise.resolve():new Promise((res,rej)=>{const t=db.transaction('tracks',m);const r=f(t.objectStore('tracks'));t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('abort'))});
+const saveTrack=t=>{const rec={...t};delete rec.coverUrl;return tx('readwrite',s=>s.put(rec))};
 
 /* ---------- stanje ---------- */
 let tracks=[],byId={},queue=[],qf=[],qi=-1,shuffle=false,repeat=0,view='songs',filter=null;
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let favs=new Set(LS.get('favs',[]));
 let stats=LS.get('stats',{daily:{},hourly:{}});
+if(!stats||typeof stats!=='object'||!stats.daily||!stats.hourly)stats={daily:{},hourly:{}};
 const saveStats=()=>LS.set('stats',stats);
 const audio=document.getElementById('vid');audio.volume=.8;
 const VEXT=/\.(mp4|m4v|mkv|webm|mov|avi|ogv|3gp)$/i,AEXT=/\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$/i,SEXT=/\.(srt|vtt)$/i;
@@ -310,26 +319,41 @@ const isVideo=f=>(f.type||'').startsWith('video')||VEXT.test(f.name);
 let kind='all',vrate=1;
 
 /* ---------- ID3 ---------- */
-function decode(bytes,enc){try{const d=new TextDecoder(enc===1||enc===2?(enc===2?'utf-16be':'utf-16le'):enc===3?'utf-8':'iso-8859-1');return d.decode(bytes).replace(/\0+$/,'').replace(/^﻿/,'')}catch(e){return''}}
+function decode(bytes,enc){
+  try{
+    let lab='iso-8859-1';
+    if(enc===1)lab=(bytes[0]===0xFE&&bytes[1]===0xFF)?'utf-16be':'utf-16le';else if(enc===2)lab='utf-16be';else if(enc===3)lab='utf-8';
+    return new TextDecoder(lab).decode(bytes).replace(/\0+$/,'');
+  }catch(e){return''}
+}
+function id3Pic(d,v2){
+  // vrne {blob} iz APIC (v2.3/2.4) ali PIC (v2.2)
+  let i=1,mime;
+  if(v2){mime='image/'+(String.fromCharCode(d[1],d[2],d[3])==='PNG'?'png':'jpeg');i=4}
+  else{while(i<d.length&&d[i])i++;mime=decode(d.slice(1,i),0)||'image/jpeg';i++}
+  i++; // vrsta slike
+  if(d[0]===1||d[0]===2){while(i+1<d.length&&!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(i<d.length&&d[i])i++;i++}
+  if(i>=d.length)return null;
+  return new Blob([d.slice(i)],{type:mime.includes('/')?mime:'image/'+mime});
+}
 async function readId3(file){
   const out={};
   try{
     const h=new Uint8Array(await file.slice(0,10).arrayBuffer());
     if(String.fromCharCode(...h.slice(0,3))!=='ID3')return out;
-    const ver=h[3],size=(h[6]<<21)|(h[7]<<14)|(h[8]<<7)|h[9];
+    const ver=h[3],size=(h[6]<<21)|(h[7]<<14)|(h[8]<<7)|h[9],hl=ver===2?6:10,il=ver===2?3:4;
     const buf=new Uint8Array(await file.slice(10,10+Math.min(size,12e6)).arrayBuffer());
+    const MAP={TT2:'TIT2',TP1:'TPE1',TAL:'TALB',TCO:'TCON'};
     let p=0;
-    while(p+10<=buf.length){
-      const id=String.fromCharCode(...buf.slice(p,p+4));if(!/^[A-Z0-9]{4}$/.test(id))break;
-      const sz=ver===4?(buf[p+4]<<21)|(buf[p+5]<<14)|(buf[p+6]<<7)|buf[p+7]:((buf[p+4]<<24)|(buf[p+5]<<16)|(buf[p+6]<<8)|buf[p+7])>>>0;
-      const d=buf.slice(p+10,p+10+sz);p+=10+sz;
-      if(id[0]==='T'&&id!=='TXXX'){const t=decode(d.slice(1),d[0]).split('\0')[0];
+    while(p+hl<=buf.length){
+      let id=String.fromCharCode(...buf.slice(p,p+il));if(!/^[A-Z0-9]+$/.test(id))break;
+      const sz=ver===2?(buf[p+3]<<16)|(buf[p+4]<<8)|buf[p+5]:ver===4?(buf[p+4]<<21)|(buf[p+5]<<14)|(buf[p+6]<<7)|buf[p+7]:((buf[p+4]<<24)|(buf[p+5]<<16)|(buf[p+6]<<8)|buf[p+7])>>>0;
+      if(sz<=0&&id[0]!=='T')break;
+      const d=buf.slice(p+hl,p+hl+sz);p+=hl+sz;
+      if(MAP[id])id=MAP[id];
+      if(id[0]==='T'&&id!=='TXXX'&&d.length>1){const t=decode(d.slice(1),d[0]).split('\0')[0];
         if(id==='TIT2')out.title=t;else if(id==='TPE1')out.artist=t;else if(id==='TALB')out.album=t;else if(id==='TCON')out.genre=normGenre(t)}
-      else if(id==='APIC'&&!out.cover){
-        let i=1;while(d[i])i++;const mime=decode(d.slice(1,i),0)||'image/jpeg';i+=2; // typ
-        if(d[0]===1||d[0]===2){while(!(d[i]===0&&d[i+1]===0))i+=2;i+=2}else{while(d[i])i++;i++}
-        out.cover=new Blob([d.slice(i)],{type:mime.includes('/')?mime:'image/'+mime});
-      }
+      else if((id==='APIC'||id==='PIC')&&!out.cover&&d.length>8){const c=id3Pic(d,id==='PIC');if(c)out.cover=c}
     }
   }catch(e){}
   return out;
@@ -438,7 +462,7 @@ async function importFiles(files){
   const subs={};files.filter(f=>SEXT.test(f.name)).forEach(f=>subs[f.name.replace(/\.[^.]+$/,'').toLowerCase()]=f);
   const media=files.filter(f=>{const ty=f.type||'';return ty.startsWith('audio')||ty.startsWith('video')||AEXT.test(f.name)||VEXT.test(f.name)});
   if(!media.length)return toast('Ni zvočnih ali video datotek');
-  let n=0;
+  let n=0,fail=0;
   for(const f of media){
     const id=f.name+'|'+f.size;if(byId[id])continue;
     toast(`Uvažam ${media.indexOf(f)+1} / ${media.length}…`);
@@ -447,9 +471,10 @@ async function importFiles(files){
     if(!video&&base.includes(' - ')){[a,...ti]=base.split(' - ');ti=ti.join(' - ')}
     const pr=await probe(f,video);
     const t={id,blob:f,video,sub:video?(subs[base.toLowerCase()]||null):null,title:tg.title||ti.trim(),artist:video?'Video':(tg.artist||a.trim()||'Neznan izvajalec'),album:video?'Videoposnetki':(tg.album||'Neznan album'),genre:tg.genre||'',dur:pr.dur||0,cover:tg.cover||pr.cover||null,added:Date.now()};
-    await tx('readwrite',s=>s.put(t));tracks.push(t);prep(t);n++;
+    try{await saveTrack(t)}catch(e){fail++;if(e&&e.name==='QuotaExceededError')break;continue}
+    tracks.push(t);prep(t);n++;
   }
-  render();toast(n?`Dodanih: ${n}`:'Datoteke že obstajajo');
+  render();toast(fail?`Dodanih: ${n}. Ni uspelo: ${fail} (verjetno ni dovolj prostora v napravi)`:n?`Dodanih: ${n}`:'Datoteke že obstajajo');
 }
 $('#add').onclick=e=>{e.stopPropagation();const m=$('#am'),r=$('#add').getBoundingClientRect();m.style.top=r.bottom+6+'px';m.style.right=Math.max(12,innerWidth-r.right)+'px';m.classList.toggle('open')};
 document.addEventListener('click',()=>$('#am').classList.remove('open'));
@@ -461,9 +486,10 @@ $('#am3').onclick=async()=>{
   $('#dir').click();
 };
 for(const id of['#file','#filev','#file2','#dir'])$(id).onchange=e=>{importFiles(e.target.files);e.target.value=''};
-addEventListener('dragover',e=>{e.preventDefault();$('#drop').style.display='grid'});
+const hasFiles=e=>e.dataTransfer&&[...e.dataTransfer.types||[]].includes('Files');
+addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();$('#drop').style.display='grid'});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').style.display='none'});
-addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';importFiles(e.dataTransfer.files)});
+addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';if(hasFiles(e))importFiles(e.dataTransfer.files)});
 
 /* ---------- seznami ---------- */
 function list(){
@@ -473,7 +499,7 @@ function list(){
   if(view==='songs'&&!filter&&kind!=='all')l=l.filter(t=>kind==='video'?t.video:!t.video);
   if(filter)l=l.filter(t=>filter.k==='album'?t.album===filter.v:t.artist===filter.v);
   if(q)l=l.filter(t=>(t.title+t.artist+t.album).toLowerCase().includes(q));
-  return l.sort((a,b)=>a.title.localeCompare(b.title));
+  return l.sort((a,b)=>a.title.localeCompare(b.title,'sl'));
 }
 const rowH=(t,i)=>`<div class="row ${queue[qi]===t.id?'on':''}" data-i="${i}"><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)} · ${esc(t.album)}</div></div><div class="d">${fmt(t.dur)}</div><button class="mo" data-id="${esc(t.id)}" aria-label="Več možnosti"><svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>`;
 let shown=[];
@@ -489,7 +515,7 @@ function render(){
     const k=view==='albums'?'album':'artist',g={};
     const q=$('#sq').value.toLowerCase().trim();
     tracks.forEach(t=>{if(!q||(t.title+t.artist+t.album).toLowerCase().includes(q))(g[t[k]]??=[]).push(t)});
-    m.innerHTML='<div class="grid">'+Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,a])=>`<div class="alb" data-v="${esc(n)}"><div class="cv" style="${covStyle(a.find(x=>x.coverUrl)||a[0])}">${a.some(x=>x.coverUrl)?'':esc(n[0])}</div><div class="t">${esc(n)}</div><div class="s">${a.length} skladb${a.length==1?'a':''}${k==='album'?' · '+esc(a[0].artist):''}</div></div>`).join('')+'</div>';
+    m.innerHTML='<div class="grid">'+Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0],'sl')).map(([n,a])=>`<div class="alb" data-v="${esc(n)}"><div class="cv" style="${covStyle(a.find(x=>x.coverUrl)||a[0])}">${a.some(x=>x.coverUrl)?'':esc(n[0])}</div><div class="t">${esc(n)}</div><div class="s">${a.length} ${a.length%100==1?'skladba':a.length%100==2?'skladbi':(a.length%100==3||a.length%100==4)?'skladbe':'skladb'}${k==='album'?' · '+esc(a[0].artist):''}</div></div>`).join('')+'</div>';
     m.querySelectorAll('.alb').forEach(e=>e.onclick=()=>{filter={k,v:e.dataset.v};render()});return}
   shown=list();
   const chipsH=view==='songs'&&!filter&&tracks.some(t=>t.video)&&tracks.some(t=>!t.video)?`<div class="chips2">${[['all','Vse'],['audio','Glasba'],['video','Videi']].map(([k,n])=>`<button data-k="${k}" class="${k===kind?'on':''}">${n}</button>`).join('')}</div>`:'';
@@ -502,10 +528,10 @@ function render(){
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;filter=null;$('#sq').value='';render()});
 $('#sq').oninput=render;
-$('#shufAll').onclick=()=>{if(!tracks.length)return toast('Najprej dodaj glasbo');shuffle=true;const ids=tracks.map(t=>t.id);playList(ids,Math.random()*ids.length|0)};
+$('#shufAll').onclick=()=>{if(!tracks.length)return toast('Najprej dodaj glasbo');shuffle=true;const ids=tracks.filter(t=>!t.video).map(t=>t.id);if(!ids.length)return toast('Ni glasbe za predvajanje');playList(ids,Math.random()*ids.length|0)};
 
 /* ---------- predvajanje ---------- */
-let curUrl=null,order=[];
+let curUrl=null;
 function playList(ids,i){queue=ids.slice();qf=queue.map(()=>false);qi=i;if(shuffle)reshuffle(true);load(true)}
 function reshuffle(){
   const e=queue.map((id,i)=>({id,f:!!qf[i]})),cur=e[qi];
@@ -532,7 +558,7 @@ function load(play){
   if(play)audio.play().catch(()=>{});
   ui();render();
 }
-const next=()=>{if(!queue.length)return;if(qi<queue.length-1)qi++;else if(repeat===2||true){qi=0;if(repeat===0&&!audio.paused===false){}}load(true)};
+const next=()=>{if(!queue.length)return;qi=qi<queue.length-1?qi+1:0;load(true)};
 const prev=()=>{if(audio.currentTime>3){audio.currentTime=0;return}qi=qi>0?qi-1:queue.length-1;load(true)};
 audio.onended=()=>{if(repeat===1){audio.currentTime=0;audio.play();return}if(qi>=queue.length-1&&repeat===0){audio.pause();syncPP();return}next()};
 const toggle=()=>{if(!queue.length)return;audio.paused?audio.play():audio.pause()};
@@ -631,13 +657,13 @@ $('#qm1').onclick=()=>enqueue(qmId,true);$('#qm2').onclick=()=>enqueue(qmId,fals
 document.addEventListener('click',()=>$('#qm').classList.remove('open'));
 $('#qclr').onclick=()=>{queue.length=qi+1;qf.length=qi+1;renderQ();toast('Vrsta počiščena')};
 if('mediaSession'in navigator){const ms=navigator.mediaSession;ms.setActionHandler('play',()=>audio.play());ms.setActionHandler('pause',()=>audio.pause());ms.setActionHandler('nexttrack',next);ms.setActionHandler('previoustrack',prev)}
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
-  if(e.code==='Space'){e.preventDefault();toggle()}else if(e.key==='ArrowRight'&&e.ctrlKey)next();else if(e.key==='ArrowLeft'&&e.ctrlKey)prev();else if(e.key==='Escape'){$('#np').classList.remove('open');closeW()}});
+addEventListener('keydown',e=>{const tg=e.target.tagName;if((tg==='INPUT'&&e.target.type!=='range')||tg==='TEXTAREA'||tg==='SELECT')return;
+  if(e.code==='Space'){if(tg==='BUTTON')return;e.preventDefault();toggle()}else if(e.key==='ArrowRight'&&e.ctrlKey)next();else if(e.key==='ArrowLeft'&&e.ctrlKey)prev();else if(e.key==='Escape'){$('#np').classList.remove('open');closeW()}});
 
 /* ---------- beleženje statistike (za Wrapped) ---------- */
-let lastT=0,pending=0,counted=false,lastId=null;
+let lastT=0,pending=0,counted=false,acc=0;
 const dstr=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
-audio.addEventListener('loadstart',()=>{lastT=0;pending=0;counted=false});
+audio.addEventListener('loadstart',()=>{lastT=0;pending=0;counted=false;acc=0});
 audio.addEventListener('timeupdate',()=>{
   const id=queue[qi];if(!id||audio.paused||byId[id]?.video)return;
   const c=audio.currentTime,dt=c-lastT;lastT=c;
@@ -646,7 +672,7 @@ audio.addEventListener('timeupdate',()=>{
   const dd=(stats.daily[day]??={}),e=(dd[id]??={s:0,p:0});e.s+=dt;
   const hh=(stats.hourly[day]??=Array(24).fill(0));hh[h]+=dt;
   pending+=dt;
-  if(!counted){const need=Math.min(30,(audio.duration||60)*.5);if((e._acc=(e._acc||0)+dt)>=need){e.p++;counted=true;delete e._acc}}
+  if(!counted){acc+=dt;if(acc>=Math.min(30,(audio.duration||60)*.5)){e.p++;counted=true}}
   if(pending>5){pending=0;saveStats()}
 });
 audio.addEventListener('pause',saveStats);addEventListener('beforeunload',saveStats);
@@ -692,10 +718,10 @@ function renderWrappedHome(m){
   <div class="stats"><div><b>${Math.round(d.secs/60)}</b><small>minut poslušanja</small></div><div><b>${d.plays}</b><small>predvajanj</small></div><div><b>${d.days}</b><small>aktivnih dni</small></div><div><b>${d.best}</b><small>najdaljša serija dni</small></div></div>
   ${d.gens.length?`<div style="padding:4px 20px 8px;font-size:15px"><span style="color:var(--mu)">Top žanr:</span> <b>${esc(d.gens[0].n)}</b>${d.gens[1]?` <span style="color:var(--mu)">· ${d.gens.slice(1,3).map(x=>esc(x.n)).join(', ')}</span>`:''}</div>`:''}<div style="padding:6px 20px;color:var(--mu);font-size:13px">Wrapped lahko odpreš kadarkoli – ni ti treba čakati do konca leta.</div>
   <div style="padding:14px 20px 4px;font-weight:800;font-size:20px">Najpogosteje</div>`+
-  (d.songs.slice(0,5).map((x,i)=>`<div class="row" data-id="${x.t.id}"><div class="d" style="width:20px;font-weight:800">${i+1}</div><div class="cv" style="${covStyle(x.t)}">${covTxt(x.t)}</div><div class="m"><div class="t">${esc(x.t.title)}</div><div class="s">${esc(x.t.artist)} · ${x.p}× · ${Math.round(x.s/60)} min</div></div></div>`).join('')||'<div class="s" style="padding:10px 20px">Še ni podatkov za to obdobje.</div>');
+  (d.songs.slice(0,5).map((x,i)=>`<div class="row" data-id="${esc(x.t.id)}"><div class="d" style="width:20px;font-weight:800">${i+1}</div><div class="cv" style="${covStyle(x.t)}">${covTxt(x.t)}</div><div class="m"><div class="t">${esc(x.t.title)}</div><div class="s">${esc(x.t.artist)} · ${x.p}× · ${Math.round(x.s/60)} min</div></div></div>`).join('')||'<div class="s" style="padding:10px 20px">Še ni podatkov za to obdobje.</div>');
   m.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{curPeriod=b.dataset.p;render()});
   $('#hw').onclick=()=>openWrapped(curPeriod,d.secs<=0);
-  m.querySelectorAll('.row[data-id]').forEach(e=>e.onclick=()=>playList([e.dataset.id],0));
+  m.querySelectorAll('.row[data-id]').forEach(e=>e.onclick=()=>{if(byId[e.dataset.id])playList([e.dataset.id],0)});
 }
 let W={i:0,slides:[],timer:null,t0:0,paused:false};
 const GR=[['#2f2570','#09090b'],['#0d4a45','#09090b'],['#5a1d45','#09090b'],['#1c3478','#09090b'],['#6a3314','#09090b'],['#3d2a82','#09090b'],['#6a1f2c','#09090b'],['#14506b','#09090b'],['#2f2570','#09090b']];
@@ -770,9 +796,11 @@ let lastSt=0;
 const castState=()=>{if(cast.mode!=='tx'||!cast.on)return;const n=Date.now();if(n-lastSt<900)return;lastSt=n;csend({k:'st',p:audio.paused,t:audio.currentTime,d:audio.duration||0})};
 audio.addEventListener('timeupdate',castState);audio.addEventListener('play',()=>{lastSt=0;castState()});audio.addEventListener('pause',()=>{lastSt=0;castState()});
 function onCmd(m){
-  if(m.c==='toggle')toggle();else if(m.c==='next')next();else if(m.c==='prev')prev();else if(m.c==='seek'&&audio.duration)audio.currentTime=m.t;
+  if(!m||typeof m!=='object')return;
+  if(m.c==='toggle')toggle();else if(m.c==='next')next();else if(m.c==='prev')prev();else if(m.c==='seek'&&audio.duration&&Number.isFinite(m.t))audio.currentTime=Math.max(0,Math.min(audio.duration,m.t));
 }
 function castSend(code){
+  if(typeof Peer==='undefined')return toast('Pretakanje ni na voljo (knjižnica ni naložena). Poskusi z internetom.');
   code=String(code).replace(/\D/g,'');if(code.length!==6)return toast('Vpiši 6-mestno kodo');
   try{ensureGraph();cast.ctx.resume()}catch(e){return toast('Ta brskalnik ne podpira pretakanja')}
   castStop(true);cast.mode='tx';cast.status='Povezujem…';renderCast();
@@ -788,13 +816,14 @@ function castSend(code){
   peer.on('error',e=>{toast(e.type==='peer-unavailable'?'Napačna koda ali sprejemnik ni odprt':'Napaka povezave: '+e.type);castStop()});
 }
 function castReceive(){
+  if(typeof Peer==='undefined')return toast('Pretakanje ni na voljo (knjižnica ni naložena). Poskusi z internetom.');
   castStop(true);cast.mode='rx';cast.status='wait';
   const open=()=>{
     cast.code=String(100000+Math.random()*900000|0);
     const peer=new Peer('melodija-'+cast.code);cast.peer=peer;
     peer.on('open',()=>renderCast());
     peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();open()}else{toast('Napaka povezave: '+e.type);castStop()}});
-    peer.on('connection',c=>{cast.conn=c;c.on('data',onRx);c.on('close',()=>castStop())});
+    peer.on('connection',c=>{if(cast.conn&&cast.conn.open){c.on('open',()=>c.close());return}cast.conn=c;c.on('data',onRx);c.on('close',()=>{if(cast.conn===c)castStop()})});
     peer.on('call',call=>{
       cast.call=call;call.answer(undefined,{sdpTransform:hq});
       call.on('stream',st=>{const a=$('#rxau');a.srcObject=st;a.play().catch(()=>{});cast.on=true;$('#cs').classList.remove('open');$('#rx').classList.add('open');renderCast()});
@@ -805,11 +834,13 @@ function castReceive(){
 }
 let rxDur=0,rxCur=0;
 function onRx(m){
+  if(!m||typeof m!=='object')return;
   if(m.k==='meta'){
+    m.title=String(m.title||'');m.artist=String(m.artist||'');m.album=String(m.album||'');
     $('#rxt').textContent=m.title;$('#rxa2').textContent=m.artist+(m.album&&m.album!=='Neznan album'?' · '+m.album:'');
-    const c=$('#rxc');if(m.cover){c.style.backgroundImage=`url(${m.cover})`;c.textContent=''}else{c.style.backgroundImage='';c.style.background=`linear-gradient(135deg,hsl(${hue(m.album||m.title)} 60% 45%),hsl(${(hue(m.album||m.title)+50)%360} 60% 28%))`;c.textContent=(m.title[0]||'?').toUpperCase()}
+    const c=$('#rxc');if(typeof m.cover==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(m.cover)){c.style.background='';c.style.backgroundImage=`url(${m.cover})`;c.textContent=''}else{c.style.backgroundImage='';c.style.background=`linear-gradient(135deg,hsl(${hue(m.album||m.title)} 60% 45%),hsl(${(hue(m.album||m.title)+50)%360} 60% 28%))`;c.textContent=(m.title[0]||'?').toUpperCase()}
   }
-  if(m.t!==undefined){rxCur=m.t;rxDur=m.d||rxDur;const p=rxDur?rxCur/rxDur*1000:0;$('#rxk').value=p;$('#rxk').style.setProperty('--p',p/10+'%');$('#rxtc').textContent=fmt(rxCur);$('#rxtd').textContent=fmt(rxDur);$('#rxpp').innerHTML=m.p?ICO.play:ICO.pause}
+  if(Number.isFinite(m.t)){rxCur=m.t;rxDur=Number.isFinite(m.d)&&m.d?m.d:rxDur;const p=rxDur?rxCur/rxDur*1000:0;$('#rxk').value=p;$('#rxk').style.setProperty('--p',p/10+'%');$('#rxtc').textContent=fmt(rxCur);$('#rxtd').textContent=fmt(rxDur);$('#rxpp').innerHTML=m.p?ICO.play:ICO.pause}
 }
 const rxc=c=>csend({c});
 $('#rxp').onclick=()=>rxc('prev');$('#rxn').onclick=()=>rxc('next');$('#rxpp').onclick=()=>rxc('toggle');$('#rxs').onclick=()=>castStop();
@@ -865,22 +896,24 @@ $('#vpi').onclick=()=>{document.pictureInPictureElement?document.exitPictureInPi
 $('#vcc').onclick=()=>$('#subf').click();
 $('#subf').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';const t=byId[queue[qi]];if(!f||!t||!t.video)return toast('Najprej odpri video');
-  t.sub=f;await attachSub(f);tx('readwrite',st=>st.put(t));toast('Podnapisi naloženi');
+  t.sub=f;await attachSub(f);saveTrack(t).catch(()=>{});toast('Podnapisi naloženi');
 };
 audio.addEventListener('click',()=>{if(!document.fullscreenElement)toggle()});
 audio.addEventListener('dblclick',()=>$('#vfs').click());
 audio.addEventListener('error',()=>{const t=byId[queue[qi]];if(t&&audio.error)toast(t.video?'Brskalnik ne more predvajati tega videa (nepodprt zapis ali kodek)':'Te datoteke ni mogoče predvajati')});
 addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
-  const v=byId[queue[qi]]?.video;if(!v||e.ctrlKey||e.metaKey)return;
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+  const v=byId[queue[qi]]?.video;if(!v||e.ctrlKey||e.metaKey||!$('#np').classList.contains('open'))return;
   if(e.key==='ArrowRight'){audio.currentTime+=10}else if(e.key==='ArrowLeft'){audio.currentTime-=10}
   else if(e.key==='f'||e.key==='F'){$('#vfs').click()}else if(e.key==='m'||e.key==='M'){audio.muted=!audio.muted}
 });
+/* ---------- dostopnost ---------- */
+for(const [id,l] of Object.entries({'#bpp':'Predvajaj ali ustavi','#mpp':'Predvajaj ali ustavi','#bnx':'Naslednja skladba','#mnx':'Naslednja skladba','#bpv':'Prejšnja skladba','#bsh':'Naključno','#brp':'Ponavljanje','#bfv':'Priljubljena','#ncl':'Zapri','#nq':'Čakalna vrsta','#vl':'Glasnost','#sk':'Položaj v skladbi','#rxs':'Prekini','#rxp':'Prejšnja skladba','#rxn':'Naslednja skladba','#rxpp':'Predvajaj ali ustavi','#rxk':'Položaj v skladbi','#wcl':'Zapri','#sq':'Iskanje'}))$(id).setAttribute('aria-label',l);
 /* ---------- zagon ---------- */
 (async()=>{
   await dbp;
   const all=!db?[]:await new Promise(r=>{const q=db.transaction('tracks').objectStore('tracks').getAll();q.onsuccess=()=>r(q.result)});
-  tracks=all;tracks.forEach(prep);render();
+  tracks=all;tracks.forEach(t=>{delete t.coverUrl;prep(t)});render();
 })();
 </script>
 </body>
