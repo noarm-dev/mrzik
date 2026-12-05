@@ -283,7 +283,7 @@ let db;const dbp=new Promise(res=>{try{const r=indexedDB.open('melodija',1);r.on
 const tx=(m,f)=>!db?Promise.resolve():new Promise((res,rej)=>{const t=db.transaction('tracks',m);const r=f(t.objectStore('tracks'));t.oncomplete=()=>res(r.result);t.onerror=rej});
 
 /* ---------- stanje ---------- */
-let tracks=[],byId={},queue=[],qi=-1,shuffle=false,repeat=0,view='songs',filter=null;
+let tracks=[],byId={},queue=[],qf=[],qi=-1,shuffle=false,repeat=0,view='songs',filter=null;
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let favs=new Set(LS.get('favs',[]));
 let stats=LS.get('stats',{daily:{},hourly:{}});
@@ -470,8 +470,13 @@ $('#shufAll').onclick=()=>{if(!tracks.length)return toast('Najprej dodaj glasbo'
 
 /* ---------- predvajanje ---------- */
 let curUrl=null,order=[];
-function playList(ids,i){queue=ids.slice();qi=i;if(shuffle)reshuffle(true);load(true)}
-function reshuffle(keepCur){const c=queue[qi];const rest=queue.filter((_,j)=>j!==qi);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}queue=[c,...rest];qi=0}
+function playList(ids,i){queue=ids.slice();qf=queue.map(()=>false);qi=i;if(shuffle)reshuffle(true);load(true)}
+function reshuffle(){
+  const e=queue.map((id,i)=>({id,f:!!qf[i]})),cur=e[qi];
+  const man=e.filter((x,j)=>j>qi&&x.f),rest=e.filter((x,j)=>j!==qi&&!(j>qi&&x.f));
+  for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}
+  const n=[cur,...man,...rest];queue=n.map(x=>x.id);qf=n.map(x=>x.f);qi=0;
+}
 function load(play){
   const t=byId[queue[qi]];if(!t)return;
   if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(t.blob);audio.src=curUrl;
@@ -512,7 +517,7 @@ $('#vl').oninput=e=>{audio.volume=e.target.value/100};
 $('#bpp').onclick=$('#mpp').onclick=e=>{e.stopPropagation();toggle()};
 $('#bnx').onclick=$('#mnx').onclick=e=>{e.stopPropagation();next()};
 $('#bpv').onclick=prev;
-$('#bsh').onclick=()=>{shuffle=!shuffle;if(shuffle&&queue.length)reshuffle();else if(!shuffle&&queue.length){const c=queue[qi];queue=tracks.map(t=>t.id);qi=queue.indexOf(c)}ui()};
+$('#bsh').onclick=()=>{shuffle=!shuffle;if(shuffle&&queue.length)reshuffle();else if(!shuffle&&queue.length){const c=queue[qi],man=queue.filter((_,j)=>j>qi&&qf[j]);queue=tracks.map(t=>t.id);qi=queue.indexOf(c);if(qi<0){queue.unshift(c);qi=0}qf=queue.map(()=>false);queue.splice(qi+1,0,...man);qf.splice(qi+1,0,...man.map(()=>true))}ui()};
 $('#brp').onclick=()=>{repeat=(repeat+1)%2;ui()};
 $('#bfv').onclick=()=>{const id=queue[qi];favs.has(id)?favs.delete(id):favs.add(id);LS.set('favs',[...favs]);ui()};
 $('#mini').onclick=()=>$('#np').classList.add('open');
@@ -523,7 +528,7 @@ function renderQ(){
   $('#qh3').textContent=queue.length?`Čakalna vrsta · ${queue.length}`:'Čakalna vrsta';
   $('#qclr').style.display=queue.length>qi+1&&qi>=0?'':'none';
   if(!queue.length){ql.innerHTML='<div class="empty" style="padding:40px 10px">Vrsta je prazna.<br>Pri skladbi tapni ⋮ in izberi »Predvajaj naslednje«.</div>';return}
-  ql.innerHTML=queue.map((id,i)=>{const t=byId[id];if(!t)return'';return `<div class="row ${i===qi?'on':''} ${i<qi?'past':''}" data-i="${i}"><div class="hd" title="Povleci za premik"><svg viewBox="0 0 24 24"><path d="M3 15h18v-2H3zm0 4h18v-2H3zm0-8h18V9H3zm0-6v2h18V5z"/></svg></div><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div><button class="rm" aria-label="Odstrani"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button></div>`}).join('');
+  ql.innerHTML=queue.map((id,i)=>{const t=byId[id];if(!t)return'';return `<div class="row ${i===qi?'on':''} ${i<qi?'past':''}" data-i="${i}"><div class="hd" title="Povleci za premik"><svg viewBox="0 0 24 24"><path d="M3 15h18v-2H3zm0 4h18v-2H3zm0-8h18V9H3zm0-6v2h18V5z"/></svg></div><div class="cv" style="${covStyle(t)}">${covTxt(t)}</div><div class="m"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}${i>qi&&qf[i]?' · <span style="color:var(--ac)">dodano ročno</span>':''}</div></div><button class="rm" aria-label="Odstrani"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button></div>`}).join('');
   ql.querySelectorAll('.row').forEach(e=>{
     e.onclick=ev=>{if(ev.target.closest('.hd,.rm'))return;qi=+e.dataset.i;load(true)};
     e.querySelector('.rm').onclick=ev=>{ev.stopPropagation();qRemove(+e.dataset.i)};
@@ -547,22 +552,24 @@ function renderQ(){
 }
 function qMove(from,to){
   if(from===to||to<0||to>=queue.length)return;
-  const [x]=queue.splice(from,1);queue.splice(to,0,x);
+  const [x]=queue.splice(from,1),[f]=qf.splice(from,1);queue.splice(to,0,x);qf.splice(to,0,f);
   if(qi===from)qi=to;else if(from<qi&&to>=qi)qi--;else if(from>qi&&to<=qi)qi++;
   renderQ();
 }
 function qRemove(i){
   const was=!audio.paused;
   if(i===qi){
-    queue.splice(i,1);
+    queue.splice(i,1);qf.splice(i,1);
     if(!queue.length){audio.pause();audio.removeAttribute('src');qi=-1;$('#mini').style.display='none';$('#np').classList.remove('open');renderQ();render();return}
     if(qi>=queue.length)qi=0;load(was);
-  }else{queue.splice(i,1);if(i<qi)qi--;renderQ()}
+  }else{queue.splice(i,1);qf.splice(i,1);if(i<qi)qi--;renderQ()}
 }
 function enqueue(id,next){
-  if(!queue.length||qi<0){queue=[id];qi=0;load(false);toast('Dodano v čakalno vrsto');return}
-  if(next)queue.splice(qi+1,0,id);else queue.push(id);
-  renderQ();toast(next?'Predvajaj naslednje':'Dodano na konec vrste');
+  if(!queue.length||qi<0){queue=[id];qf=[false];qi=0;load(false);toast('Dodano v čakalno vrsto');return}
+  let pos=qi+1;
+  if(!next){for(let j=queue.length-1;j>qi;j--)if(qf[j]){pos=j+1;break}}
+  queue.splice(pos,0,id);qf.splice(pos,0,true);
+  renderQ();toast(next?'Predvajaj naslednje':'Dodano za ročno dodanimi skladbami');
 }
 let qmId=null;
 function openQm(btn){
@@ -572,7 +579,7 @@ function openQm(btn){
 }
 $('#qm1').onclick=()=>enqueue(qmId,true);$('#qm2').onclick=()=>enqueue(qmId,false);
 document.addEventListener('click',()=>$('#qm').classList.remove('open'));
-$('#qclr').onclick=()=>{queue.length=qi+1;renderQ();toast('Vrsta počiščena')};
+$('#qclr').onclick=()=>{queue.length=qi+1;qf.length=qi+1;renderQ();toast('Vrsta počiščena')};
 if('mediaSession'in navigator){const ms=navigator.mediaSession;ms.setActionHandler('play',()=>audio.play());ms.setActionHandler('pause',()=>audio.pause());ms.setActionHandler('nexttrack',next);ms.setActionHandler('previoustrack',prev)}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
   if(e.code==='Space'){e.preventDefault();toggle()}else if(e.key==='ArrowRight'&&e.ctrlKey)next();else if(e.key==='ArrowLeft'&&e.ctrlKey)prev();else if(e.key==='Escape'){$('#np').classList.remove('open');closeW()}});
