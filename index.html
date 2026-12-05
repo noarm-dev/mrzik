@@ -206,6 +206,19 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 #q .rm{width:34px;height:34px;display:grid;place-items:center;color:var(--mu);font-size:20px;border-radius:50%;flex:none}
 #q .rm:hover{background:#ffffff12;color:var(--tx)}
 #q .lb{padding:10px 10px 4px;color:var(--mu);font-size:13px;font-weight:600}
+
+#vid{display:none;width:100%;max-height:38vh;border-radius:14px;background:#000;object-fit:contain;box-shadow:0 20px 60px #000b}
+#np.vmode #vid{display:block}
+#np.vmode .art .cv{display:none}
+#np.vmode .big{font-size:clamp(30px,8vw,52px)}
+.vx{display:none;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+#np.vmode .vx{display:flex}
+.vx button{background:#ffffff1a;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-width:46px}
+.vx button:hover{background:#ffffff2a}
+.vx button.on{background:var(--ac);color:#0b0b14}
+.chips2{display:flex;gap:8px;padding:2px 10px 10px}
+.chips2 button{background:var(--card);color:var(--mu);padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px}
+.chips2 button.on{background:var(--tx);color:#000}
 </style>
 </head>
 <body>
@@ -234,8 +247,9 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
     <div class="top"><button class="ib" id="ncl" style="background:#fff2"><svg viewBox="0 0 24 24"><path d="M7.400 8.600 12 13.200l4.600-4.600L18 10l-6 6-6-6z"/></svg></button>
       <div style="font-size:13px;font-weight:700;letter-spacing:1px;opacity:.7" id="nctx">PREDVAJAM</div>
       <button class="ib" id="nq" style="background:#fff2"><svg viewBox="0 0 24 24"><path d="M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-6v6.500a3 3 0 1 0 2 2.800V13h3v-2z"/></svg></button></div>
-    <div class="art"><div class="cv" id="ncv"></div></div>
+    <div class="art"><div class="cv" id="ncv"></div><video id="vid" playsinline></video></div>
     <div><div class="big" id="nt"></div><div class="bigs" id="na"></div></div>
+    <div class="vx" id="vx"><button id="vb1">−10 s</button><button id="vb2">+10 s</button><button id="vsp">1×</button><button id="vcc">Podnapisi</button><button id="vpi">PiP</button><button id="vfs">Celozaslonsko</button></div>
     <div class="seek"><input type="range" id="sk" min="0" max="1000" value="0"><div class="tm"><span id="tc">0:00</span><span id="td">0:00</span></div></div>
     <div class="ctl">
       <button id="bsh"><svg viewBox="0 0 24 24"><path d="M10.600 9.200 6.200 4.800 4.800 6.200l4.400 4.400zM14.500 4l2.300 2.300L4 19.100l1.400 1.400L18.200 7.700 20.500 10V4zm.3 9.400-1.400 1.400 2.900 2.900L14.500 20H20v-5.500l-2.300 2.300z"/></svg></button>
@@ -261,9 +275,11 @@ input[type=range]::-webkit-slider-thumb{width:12px;height:12px}
 <audio id="rxau" autoplay playsinline></audio>
 <div id="qm"><button id="qm1">Predvajaj naslednje</button><button id="qm2">Dodaj na konec čakalne vrste</button></div>
 <div id="drop">Spusti glasbo sem</div><div id="toast"></div>
-<div id="am"><button id="am1"><b>Datoteke</b><span>Izberi skladbe v upravitelju datotek</span></button><button id="am2"><b>Zvok v napravi</b><span>Vsa glasba v telefonu (tudi iz Samsung Music)</span></button><button id="am3"><b>Cela mapa</b><span>Dodaj vse skladbe iz mape</span></button></div>
+<div id="am"><button id="am1"><b>Datoteke</b><span>Skladbe, videi in podnapisi (.srt)</span></button><button id="am4"><b>Videi v napravi</b><span>Izberi videoposnetke za gledanje</span></button><button id="am2"><b>Zvok v napravi</b><span>Vsa glasba v telefonu (tudi iz Samsung Music)</span></button><button id="am3"><b>Cela mapa</b><span>Dodaj vse skladbe iz mape</span></button></div>
 <input type="file" id="file" accept="audio/*" multiple hidden>
-<input type="file" id="file2" accept=".mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma" multiple hidden>
+<input type="file" id="filev" accept="video/*,.mkv" multiple hidden>
+<input type="file" id="subf" accept=".srt,.vtt" hidden>
+<input type="file" id="file2" accept=".mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.mp4,.m4v,.mkv,.webm,.mov,.avi,.ogv,.3gp,.srt,.vtt" multiple hidden>
 <input type="file" id="dir" webkitdirectory multiple hidden>
 
 <script src="peerjs.min.js"></script>
@@ -288,7 +304,10 @@ const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 let favs=new Set(LS.get('favs',[]));
 let stats=LS.get('stats',{daily:{},hourly:{}});
 const saveStats=()=>LS.set('stats',stats);
-const audio=new Audio();audio.volume=.8;
+const audio=document.getElementById('vid');audio.volume=.8;
+const VEXT=/\.(mp4|m4v|mkv|webm|mov|avi|ogv|3gp)$/i,AEXT=/\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$/i,SEXT=/\.(srt|vtt)$/i;
+const isVideo=f=>(f.type||'').startsWith('video')||VEXT.test(f.name);
+let kind='all',vrate=1;
 
 /* ---------- ID3 ---------- */
 function decode(bytes,enc){try{const d=new TextDecoder(enc===1||enc===2?(enc===2?'utf-16be':'utf-16le'):enc===3?'utf-8':'iso-8859-1');return d.decode(bytes).replace(/\0+$/,'').replace(/^﻿/,'')}catch(e){return''}}
@@ -399,35 +418,49 @@ function prep(t){ // priprava za prikaz
   if(t.cover&&!t.coverUrl)t.coverUrl=URL.createObjectURL(t.cover);
   byId[t.id]=t;
 }
-const covStyle=t=>t.coverUrl?`background-image:url("${t.coverUrl}")`:`background:linear-gradient(135deg,hsl(${hue(t.album||t.title)} 60% 45%),hsl(${(hue(t.album||t.title)+50)%360} 60% 28%))`;
+const covStyle=t=>t.coverUrl?`background-image:url('${t.coverUrl}')`:`background:linear-gradient(135deg,hsl(${hue(t.album||t.title)} 60% 45%),hsl(${(hue(t.album||t.title)+50)%360} 60% 28%))`;
 const covTxt=t=>t.coverUrl?'':esc((t.title||'?')[0].toUpperCase());
 
 /* ---------- uvoz ---------- */
+function probe(f,video){
+  return new Promise(res=>{
+    const u=URL.createObjectURL(f),x=document.createElement(video?'video':'audio');let done=false;
+    const fin=v=>{if(done)return;done=true;URL.revokeObjectURL(u);x.removeAttribute('src');res(v)};
+    x.preload='metadata';x.muted=true;
+    x.onerror=()=>fin({dur:0});setTimeout(()=>fin({dur:x.duration||0}),9000);
+    x.onloadedmetadata=()=>{if(!video)return fin({dur:x.duration});try{x.currentTime=Math.min(2,(x.duration||4)/5)}catch(e){fin({dur:x.duration})}};
+    x.onseeked=()=>{const w=x.videoWidth||16,h=x.videoHeight||9,c=document.createElement('canvas');c.width=480;c.height=Math.round(480*h/w);try{c.getContext('2d').drawImage(x,0,0,c.width,c.height);c.toBlob(b=>fin({dur:x.duration,cover:b}),'image/jpeg',.75)}catch(e){fin({dur:x.duration})}};
+    x.src=u;
+  });
+}
 async function importFiles(files){
-  files=[...files].filter(f=>f.type.startsWith('audio')||/\.(mp3|m4a|flac|wav|ogg|opus|aac)$/i.test(f.name));
-  if(!files.length)return toast('Ni zvočnih datotek');
+  files=[...files];
+  const subs={};files.filter(f=>SEXT.test(f.name)).forEach(f=>subs[f.name.replace(/\.[^.]+$/,'').toLowerCase()]=f);
+  const media=files.filter(f=>{const ty=f.type||'';return ty.startsWith('audio')||ty.startsWith('video')||AEXT.test(f.name)||VEXT.test(f.name)});
+  if(!media.length)return toast('Ni zvočnih ali video datotek');
   let n=0;
-  for(const f of files){
+  for(const f of media){
     const id=f.name+'|'+f.size;if(byId[id])continue;
-    toast(`Uvažam ${files.indexOf(f)+1} / ${files.length}…`);
-    const tg=await readTags(f);
+    toast(`Uvažam ${media.indexOf(f)+1} / ${media.length}…`);
+    const video=isVideo(f),tg=video?{}:await readTags(f);
     let base=f.name.replace(/\.[^.]+$/,''),a='',ti=base;
-    if(base.includes(' - ')){[a,...ti]=base.split(' - ');ti=ti.join(' - ')}
-    const dur=await new Promise(r=>{const u=URL.createObjectURL(f),x=new Audio();x.preload='metadata';x.onloadedmetadata=()=>{r(x.duration);URL.revokeObjectURL(u)};x.onerror=()=>r(0);x.src=u});
-    const t={id,blob:f,title:tg.title||ti.trim(),artist:tg.artist||a.trim()||'Neznan izvajalec',album:tg.album||'Neznan album',genre:tg.genre||'',dur:dur||0,cover:tg.cover||null,added:Date.now()};
+    if(!video&&base.includes(' - ')){[a,...ti]=base.split(' - ');ti=ti.join(' - ')}
+    const pr=await probe(f,video);
+    const t={id,blob:f,video,sub:video?(subs[base.toLowerCase()]||null):null,title:tg.title||ti.trim(),artist:video?'Video':(tg.artist||a.trim()||'Neznan izvajalec'),album:video?'Videoposnetki':(tg.album||'Neznan album'),genre:tg.genre||'',dur:pr.dur||0,cover:tg.cover||pr.cover||null,added:Date.now()};
     await tx('readwrite',s=>s.put(t));tracks.push(t);prep(t);n++;
   }
-  render();toast(n?`Dodanih skladb: ${n}`:'Skladbe že obstajajo');
+  render();toast(n?`Dodanih: ${n}`:'Datoteke že obstajajo');
 }
 $('#add').onclick=e=>{e.stopPropagation();const m=$('#am'),r=$('#add').getBoundingClientRect();m.style.top=r.bottom+6+'px';m.style.right=Math.max(12,innerWidth-r.right)+'px';m.classList.toggle('open')};
 document.addEventListener('click',()=>$('#am').classList.remove('open'));
 $('#am1').onclick=()=>$('#file2').click();
 $('#am2').onclick=()=>$('#file').click();
+$('#am4').onclick=()=>$('#filev').click();
 $('#am3').onclick=async()=>{
-  if(window.showDirectoryPicker){try{const d=await showDirectoryPicker(),fs=[];(async function walk(h){for await(const [n,x] of h.entries()){if(x.kind==='file'){if(/\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$/i.test(n))fs.push(await x.getFile())}else await walk(x)}})(d).then(()=>importFiles(fs));return}catch(e){if(e.name==='AbortError')return}}
+  if(window.showDirectoryPicker){try{const d=await showDirectoryPicker(),fs=[];(async function walk(h){for await(const [n,x] of h.entries()){if(x.kind==='file'){if((AEXT.test(n)||VEXT.test(n)||SEXT.test(n)))fs.push(await x.getFile())}else await walk(x)}})(d).then(()=>importFiles(fs));return}catch(e){if(e.name==='AbortError')return}}
   $('#dir').click();
 };
-for(const id of['#file','#file2','#dir'])$(id).onchange=e=>{importFiles(e.target.files);e.target.value=''};
+for(const id of['#file','#filev','#file2','#dir'])$(id).onchange=e=>{importFiles(e.target.files);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();$('#drop').style.display='grid'});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').style.display='none'});
 addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';importFiles(e.dataTransfer.files)});
@@ -437,6 +470,7 @@ function list(){
   const q=$('#sq').value.toLowerCase().trim();
   let l=tracks.slice();
   if(view==='favs')l=l.filter(t=>favs.has(t.id));
+  if(view==='songs'&&!filter&&kind!=='all')l=l.filter(t=>kind==='video'?t.video:!t.video);
   if(filter)l=l.filter(t=>filter.k==='album'?t.album===filter.v:t.artist===filter.v);
   if(q)l=l.filter(t=>(t.title+t.artist+t.album).toLowerCase().includes(q));
   return l.sort((a,b)=>a.title.localeCompare(b.title));
@@ -449,7 +483,7 @@ function render(){
   $('#sq').style.display=view==='wrapped'?'none':'';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
   if(view==='wrapped')return renderWrappedHome(m);
-  if(!tracks.length){m.innerHTML=`<div class="empty"><h2>Tvoja knjižnica je prazna</h2><p>Dodaj glasbo z računalnika (MP3, M4A, FLAC, WAV…) ali jo povleci v okno. Shranjena bo v brskalniku.</p><span class="btn" id="e1">Dodaj glasbo</span><br><span class="btn g" id="e2">Poglej Wrapped z demo podatki</span></div>`;
+  if(!tracks.length){m.innerHTML=`<div class="empty"><h2>Tvoja knjižnica je prazna</h2><p>Dodaj glasbo ali video (MP3, M4A, FLAC, MP4, MKV…) ali ju povleci v okno. Shranjena bo v brskalniku.</p><span class="btn" id="e1">Dodaj glasbo</span><br><span class="btn g" id="e2">Poglej Wrapped z demo podatki</span></div>`;
     $('#e1').onclick=()=>$('#file').click();$('#e2').onclick=()=>openWrapped('all',true);return}
   if((view==='albums'||view==='artists')&&!filter){
     const k=view==='albums'?'album':'artist',g={};
@@ -458,10 +492,12 @@ function render(){
     m.innerHTML='<div class="grid">'+Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,a])=>`<div class="alb" data-v="${esc(n)}"><div class="cv" style="${covStyle(a.find(x=>x.coverUrl)||a[0])}">${a.some(x=>x.coverUrl)?'':esc(n[0])}</div><div class="t">${esc(n)}</div><div class="s">${a.length} skladb${a.length==1?'a':''}${k==='album'?' · '+esc(a[0].artist):''}</div></div>`).join('')+'</div>';
     m.querySelectorAll('.alb').forEach(e=>e.onclick=()=>{filter={k,v:e.dataset.v};render()});return}
   shown=list();
-  m.innerHTML=(filter?'<div style="padding:4px 10px"><span class="btn g" id="bk" style="margin:0 0 8px">← Nazaj</span> <span class="btn" id="pa" style="margin:0 0 8px">▶ Predvajaj vse</span></div>':'')+
+  const chipsH=view==='songs'&&!filter&&tracks.some(t=>t.video)&&tracks.some(t=>!t.video)?`<div class="chips2">${[['all','Vse'],['audio','Glasba'],['video','Videi']].map(([k,n])=>`<button data-k="${k}" class="${k===kind?'on':''}">${n}</button>`).join('')}</div>`:'';
+  m.innerHTML=chipsH+(filter?'<div style="padding:4px 10px"><span class="btn g" id="bk" style="margin:0 0 8px">← Nazaj</span> <span class="btn" id="pa" style="margin:0 0 8px">▶ Predvajaj vse</span></div>':'')+
     (shown.length?shown.map(rowH).join(''):'<div class="empty">Ni zadetkov.</div>');
   m.querySelectorAll('.row').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.mo'))return;playList(shown.map(t=>t.id),+e.dataset.i)});
   m.querySelectorAll('.mo').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openQm(b)});
+  m.querySelectorAll('.chips2 button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()});
   if(filter){$('#bk').onclick=()=>{filter=null;render()};$('#pa').onclick=()=>playList(shown.map(t=>t.id),0)}
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;filter=null;$('#sq').value='';render()});
@@ -477,9 +513,22 @@ function reshuffle(){
   for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}
   const n=[cur,...man,...rest];queue=n.map(x=>x.id);qf=n.map(x=>x.f);qi=0;
 }
+let subUrl=null;
+function clearSubs(){[...audio.querySelectorAll('track')].forEach(x=>x.remove());if(subUrl){URL.revokeObjectURL(subUrl);subUrl=null}}
+async function attachSub(blob){
+  clearSubs();if(!blob)return;
+  try{
+    const buf=await blob.arrayBuffer();let txt=new TextDecoder('utf-8').decode(buf);
+    if(txt.includes('\uFFFD'))txt=new TextDecoder('windows-1250').decode(buf);
+    if(!/^\s*WEBVTT/.test(txt))txt='WEBVTT\n\n'+txt.replace(/\r/g,'').replace(/(\d\d:\d\d:\d\d),(\d{3})/g,'$1.$2');
+    subUrl=URL.createObjectURL(new Blob([txt],{type:'text/vtt'}));
+    const tr=document.createElement('track');tr.kind='subtitles';tr.label='Podnapisi';tr.srclang='sl';tr.src=subUrl;tr.default=true;audio.appendChild(tr);tr.track.mode='showing';
+  }catch(e){}
+}
 function load(play){
   const t=byId[queue[qi]];if(!t)return;
-  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(t.blob);audio.src=curUrl;
+  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(t.blob);
+  audio.defaultPlaybackRate=t.video?vrate:1;audio.src=curUrl;audio.playbackRate=t.video?vrate:1;attachSub(t.video?t.sub:null);
   if(play)audio.play().catch(()=>{});
   ui();render();
 }
@@ -499,6 +548,7 @@ function ui(){
   $('#td').textContent=fmt(t.dur||audio.duration);
   $('#bfv').innerHTML=favs.has(t.id)?ICO.h1:ICO.h0;
   $('#bsh').classList.toggle('on',shuffle);$('#brp').innerHTML=repeat===1?ICO.rp1:ICO.rp0;$('#brp').classList.toggle('on',repeat>0);
+  $('#np').classList.toggle('vmode',!!t.video);
   accent(t);syncPP();renderQ();castMeta();
   if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.coverUrl?[{src:t.coverUrl}]:[]})}
 }
@@ -589,7 +639,7 @@ let lastT=0,pending=0,counted=false,lastId=null;
 const dstr=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 audio.addEventListener('loadstart',()=>{lastT=0;pending=0;counted=false});
 audio.addEventListener('timeupdate',()=>{
-  const id=queue[qi];if(!id||audio.paused)return;
+  const id=queue[qi];if(!id||audio.paused||byId[id]?.video)return;
   const c=audio.currentTime,dt=c-lastT;lastT=c;
   if(dt<=0||dt>2)return; // preskok/seek
   const now=new Date(),day=dstr(now),h=now.getHours();
@@ -802,6 +852,30 @@ function renderCast(){
 $('#cast').onclick=()=>{renderCast();$('#cs').classList.add('open')};
 $('#cs').onclick=e=>{if(e.target.id==='cs')$('#cs').classList.remove('open')};
 
+
+/* ---------- Video ---------- */
+const RATES=[.5,.75,1,1.25,1.5,2];
+$('#vb1').onclick=()=>{audio.currentTime=Math.max(0,audio.currentTime-10)};
+$('#vb2').onclick=()=>{audio.currentTime=Math.min(audio.duration||1e9,audio.currentTime+10)};
+$('#vsp').onclick=()=>{vrate=RATES[(RATES.indexOf(vrate)+1)%RATES.length];audio.defaultPlaybackRate=vrate;audio.playbackRate=vrate;$('#vsp').textContent=vrate+'×';$('#vsp').classList.toggle('on',vrate!==1)};
+$('#vfs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():audio.requestFullscreen&&audio.requestFullscreen().catch(()=>toast('Celozaslonski način ni na voljo'))};
+document.addEventListener('fullscreenchange',()=>{audio.controls=document.fullscreenElement===audio});
+if(!document.pictureInPictureEnabled)$('#vpi').style.display='none';
+$('#vpi').onclick=()=>{document.pictureInPictureElement?document.exitPictureInPicture():audio.requestPictureInPicture().catch(()=>toast('Slika v sliki ni na voljo'))};
+$('#vcc').onclick=()=>$('#subf').click();
+$('#subf').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';const t=byId[queue[qi]];if(!f||!t||!t.video)return toast('Najprej odpri video');
+  t.sub=f;await attachSub(f);tx('readwrite',st=>st.put(t));toast('Podnapisi naloženi');
+};
+audio.addEventListener('click',()=>{if(!document.fullscreenElement)toggle()});
+audio.addEventListener('dblclick',()=>$('#vfs').click());
+audio.addEventListener('error',()=>{const t=byId[queue[qi]];if(t&&audio.error)toast(t.video?'Brskalnik ne more predvajati tega videa (nepodprt zapis ali kodek)':'Te datoteke ni mogoče predvajati')});
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;
+  const v=byId[queue[qi]]?.video;if(!v||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowRight'){audio.currentTime+=10}else if(e.key==='ArrowLeft'){audio.currentTime-=10}
+  else if(e.key==='f'||e.key==='F'){$('#vfs').click()}else if(e.key==='m'||e.key==='M'){audio.muted=!audio.muted}
+});
 /* ---------- zagon ---------- */
 (async()=>{
   await dbp;
